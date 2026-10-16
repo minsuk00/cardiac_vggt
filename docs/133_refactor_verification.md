@@ -21,9 +21,11 @@
 > 5. **No code can reproduce the paper's training log bit-for-bit** — not even its own commit (compiled-mode
 >    nondeterminism; the commit re-run on the paper's node differed at step 0 by up to 6e-3 rel). The data
 >    pipeline does reproduce it exactly (step-0 sampling/respiratory metrics, identity baseline 1661/1668).
-> 6. **Open (extension running):** 4 HEAD retrains resumed epoch 100 → 300 (`r300_new_1..4`, verified to continue
->    at the paper's exact LR); final EF MAE / VTC vs the paper's 7.49 / 7.26 lands ~2026-10-07 in
->    `temp/refactor_verify_20261003/resume300/`. Update §6 when in.
+> 6. **Epoch 300 (4 retrains per arm, resumed from epoch 100):** HEAD vs paper code are indistinguishable —
+>    EF MAE **7.90 ± 0.09 vs 8.15 ± 0.29** (Δ −0.24 [−0.69, +0.20], p=0.20), VTC **7.35 ± 0.10 vs 7.44 ± 0.23**
+>    (Δ −0.08 [−0.42, +0.26], p=0.54). The paper model (EF 7.49, VTC 7.26) sits at the good end of both arms:
+>    every one of the 8 retrains has higher EF MAE (+0.24 … +0.91), so the paper's EF number is a favourable
+>    draw of its recipe, not something the refactor lost. VTC is reproduced (7.22–7.75 across 8 runs) (§6).
 
 ## 1. What was verified and how
 
@@ -99,8 +101,41 @@ names, config, LR, no `.py` changes during the run); chance or the uncommitted l
   `scontrol listpids $SLURM_JOB_ID`.
 - `checkpoint_N.pt` holds the state after epoch index N (N+1 epochs).
 
-## 6. Extension: 300-epoch resumes (pending)
+## 6. Extension: epoch 300 (4 retrains per arm)
 
-`r300_new_1..4` = `rt100_new_1..4` checkpoint_100 (full state) → epoch 299, HEAD, launched 2026-10-04 11:34.
-Resume verified: epoch 101, step 63430, LR 3.9584661968877147e-05 = paper log at the same step. Results →
-`temp/refactor_verify_20261003/resume300/rt100_new_<i>/ef_ep300.json`. Compare with 7.49 / 7.26.
+`rt100_new_1..4` checkpoint_100 (full state) → epoch 299, HEAD, paper recipe, sbatch jobs `r300b_new_1..4`
+(63509798–63509801, 2026-10-08 → 10-11; checkpoints written to GPFS every epoch). Resume verified: epoch 101,
+step 63430, LR 3.9584661968877147e-05 = paper log at the same step. (A first attempt, launched with `srun` from an
+interactive job, was killed at epoch ~240 when that job ended; its checkpoints were job-local and lost.)
+Results: `temp/refactor_verify_20261003/resume300b/rt100_new_<i>/ef_ep300.json` (+ seg masks, eval log).
+
+| | EF MAE % | VTC err % |
+|---|---|---|
+| paper model (stored) | 7.490 | 7.258 |
+| HEAD rerun 1 / 2 / 3 / 4 | 8.017 / 7.930 / 7.856 / 7.807 | 7.505 / 7.300 / 7.334 / 7.278 |
+| HEAD mean ± sd (95 % CI) | 7.902 ± 0.092 [7.76, 8.05] | 7.354 ± 0.103 [7.19, 7.52] |
+
+Per-subject paired vs the paper model (Wilcoxon): ΔEF +0.53/+0.44/+0.37/+0.32 (p 0.01/0.02/0.08/0.30);
+ΔVTC +0.25/+0.04/+0.08/+0.02 (all p ≥ 0.35). VTC is reproduced; EF MAE is ~0.4 points higher in every rerun.
+
+**Control: the same resume for the 4 paper-code checkpoints** (`ckpt100/rt100_paper_1..4`, code `77f968d`, its own
+launch recipe; sbatch `r300c_paper_1..4`, 63736974–77, 2026-10-12 → 10-15). A first submission (`r300b_paper_*`)
+died at epoch 107–108 when the shared `jjparkcv_root` fileset hit its quota mid-save; the atomic save left
+`checkpoint_last` intact, the run dirs were copied (cmp-verified) to
+`/gpfs/accounts/jjparkcv_owned_root/jjparkcv_owned1/minsukc/refactor_verify_20261003/resume300b/` and resumed
+there (results + seg masks in the same place; `resume300.sbatch` takes `PBASE`).
+
+| | EF MAE % | VTC err % |
+|---|---|---|
+| paper model (stored) | 7.490 | 7.258 |
+| paper code rerun 1 / 2 / 3 / 4 | 8.164 / 8.292 / 7.729 / 8.398 | 7.334 / 7.446 / 7.220 / 7.747 |
+| paper code mean ± sd (95 % CI) | 8.146 ± 0.294 [7.68, 8.61] | 7.437 ± 0.226 [7.08, 7.80] |
+| HEAD mean ± sd (95 % CI) | 7.902 ± 0.092 [7.76, 8.05] | 7.354 ± 0.103 [7.19, 7.52] |
+| HEAD − paper code (95 % CI; Welch / MWU p) | −0.244 [−0.69, +0.20]; 0.20 / 0.34 | −0.083 [−0.42, +0.26]; 0.54 / 0.69 |
+
+Paper code vs the paper model, paired: ΔEF +0.67/+0.80/+0.24/+0.91 (Wilcoxon p 0.00/0.00/0.09/0.00), ΔVTC
++0.08/+0.19/−0.04/+0.49 (p ≥ 0.08). **Conclusion:** retrains of the paper's own committed code land at EF MAE
+~8.1, like HEAD's ~7.9 — the arms do not differ, and the paper run's 7.49 is a favourable draw (below all 8
+retrains; whether its dirty-tree launch edits also contributed cannot be tested). For a comparison against
+Fetal CMR 4D (7.79) the honest EF number from this recipe is ~7.7–8.4 depending on the run; VTC (~7.2–7.7) keeps
+its ~2× margin. Stats script: `results/scripts/ep300_stats.py`.
