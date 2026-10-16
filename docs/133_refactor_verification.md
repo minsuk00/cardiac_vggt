@@ -108,6 +108,9 @@ names, config, LR, no `.py` changes during the run); chance or the uncommitted l
 step 63430, LR 3.9584661968877147e-05 = paper log at the same step. (A first attempt, launched with `srun` from an
 interactive job, was killed at epoch ~240 when that job ended; its checkpoints were job-local and lost.)
 Results: `temp/refactor_verify_20261003/resume300b/rt100_new_<i>/ef_ep300.json` (+ seg masks, eval log).
+Kept per run (both arms): epoch-300 `checkpoint_last.pt` + `checkpoint_best.pt`, metrics, eval json/log, seg masks.
+Deleted 2026-10-16 after evaluation: the epoch-100 starting checkpoints (`ckpt100/`), `checkpoint_150/200/250.pt`,
+and the stale epoch-108 copies of the paper-code runs in `temp/`.
 
 | | EF MAE % | VTC err % |
 |---|---|---|
