@@ -319,13 +319,13 @@ other reference-window frames differ, no oracle info. Overfit/gtae not re-run (a
 | 12 (one beat) | **26.36** | 19.50 | 1.82 | 10.0 GB |
 | 60 (five beats) | **28.26** | 19.74 | 16.3 | 20.1 GB |
 
-**N=1 = exactly CardioStitch's input** (2026-10-15; scratchpad `eval_n1_csframes.py`: per plane the first
+**N=1 = exactly CardioStitch's input** (2026-10-15; `latent/scripts/eval_n1_csframes.py`: per plane the first
 frame of the K=8 random draw, reference plane = f_ref, identical to `cs_val224`; single-frame floor 20.2119
 matches exactly): **seq trunk 24.23 dB vs CardioStitch 224 23.01 (+1.2 dB)**, although the trunk never trained
 on K=1. Mean of 30 only (no paired test); PSNR only, no EF. Out: `e2/trunk224seq_final_evalN1_csframes`.
 
 Within-window oracle (best single frame inside each plane's window): K=6 22.29, K=12 23.13, K=60 37.55
-(scratchpad `oracle_window.py`). At N ≤ 12 the model beats the best frame it could pick, i.e. it is
+(`latent/scripts/oracle_window.py`). At N ≤ 12 the model beats the best frame it could pick, i.e. it is
 information-limited (one beat ≈ one breathing position). At step 4000, N=60 was only 26.15 (26.03 with the old
 reference plane, so the reference handling was not the cause); it reached 28.26 by step 10000 — the gap was
 mostly undertraining. Whether training on longer windows would help N=60 is untested.
@@ -391,7 +391,7 @@ phases, so its EF is meaningless (≈ flat curve); it is the "no fusion" floor.
   is **ACDC_patient106** (dilated LV, GT EDV ~265 mL, small stroke): trunkall is flat ~260 mL, so its EF is ~0.
 - **Ghosting check (test, viewed):** `af60seq_final/figs_allz/allz_*.png` (every z plane; GT / frame / trunk8 /
   trunkall / |trunkall−GT|) for acdc_af60 s000 t01, cmrx2023_af60 s009 t00, mnms_hrv60 s037 t01,
-  cmrx2024_hrv60 s020 t02, rendered from the `ef_in` NIfTIs (scratchpad `allz_af60.py`). **No ghosting or double
+  cmrx2024_hrv60 s020 t02, rendered from the `ef_in` NIfTIs (`latent/scripts/allz_af60.py`). **No ghosting or double
   edges in trunkall**; it is mildly soft. trunk8 is heavily blurred on some planes (e.g. acdc z2–z3/z5, mnms z7–z8),
   presumably planes whose 8-frame window falls mid-breath (not measured). Residual error sits on edges, plus one
   LV-cavity-size miss (mnms z2).
@@ -400,13 +400,13 @@ phases, so its EF is meaningless (≈ flat curve); it is the "no fusion" floor.
   +3.1 dB vs the selector**. EF MAE ≈ 3.2 pooled vs the writer's 3.97 (docs/134; I did not check that its EF
   protocol is identical, so treat this EF comparison as indicative only).
 - Scoring gotcha: `eval_af60_rand.finalize`'s `ef_manifest.json` omits the `gt` arm, so `ef_eval score` crashes at
-  the summary (`KeyError: 'gt'`, after `rows.json` is written). Scored with scratchpad `score_with_gt.py`
+  the summary (`KeyError: 'gt'`, after `rows.json` is written). Scored with `latent/scripts/score_with_gt.py`
   (patches `json.load` to prepend `gt` to each subject's arms) into new dirs `score2_*`/`figs2_*`; the crashed
   `score_*` dirs are left as is.
 
 ### 10.1 Rand-protocol af60/hrv60 test: 224 rand trunk vs E1 rand vs CardioStitch (the goal's original final test)
 
-Scratchpad `af60rand.sh` → `eval_af60_rand224.py --trunk temp/owned1/e2/trunk224_rand_s10000/best.pt --e1
+`latent/scripts/af60rand.sh` → `latent/scripts/eval_af60_rand224.py --trunk temp/owned1/e2/trunk224_rand_s10000/best.pt --e1
 temp/owned1/e1/u64_rand_s10000/last.pt --cs`; out `temp/owned1/e2/af60rand_final` (`psnr_summary.json`,
 `score_{af60,hrv60}/summary.txt`). Same 40 bundles / 12 targets / mask as §10. Rand protocol: the reference plane
 gets copies of the target frame (all anchored); non-reference planes N=8 random frames or all 60. CardioStitch =
@@ -490,7 +490,7 @@ use `sacct` and treat empty output as "still running".
 
 ### 13.1 N=1 on af60/hrv60 and paired per-subject check (seq 224 trunk)
 
-N=1 (`latent.eval_af60_seq --n 1 --skip-all`, scratchpad `af60seq_nsweep.sh`; out `temp/owned1/e2/af60seq_N1`):
+N=1 (`latent.eval_af60_seq --n 1 --skip-all`, `latent/scripts/af60seq_nsweep.sh`; out `temp/owned1/e2/af60seq_N1`):
 one consecutive-window frame per non-reference plane, reference plane = t. Same model, only N differs.
 
 | N | heart PSNR af60 / hrv60 | EF MAE | slope | VTC NMAE % |
@@ -501,14 +501,14 @@ one consecutive-window frame per non-reference plane, reference plane = t. Same 
 
 (`frame` at N=1 = 21.35 / 21.54: no-model floor; N=8/all rows = §10.)
 
-Paired per subject (scratchpad `paired_nsweep.py`, Wilcoxon signed-rank, n = 20 per rhythm):
+Paired per subject (`latent/scripts/paired_nsweep.py`, Wilcoxon signed-rank, n = 20 per rhythm):
 - PSNR N=1 → all: **+4.07 (af60) / +4.03 (hrv60) dB, 20/20 subjects improve on both**, smallest gain +2.45 dB,
   p = 2e-6.
 - |dEF| N=1 → all: better in 16/20 (af60) and 15/20 (hrv60).
 - |dEF| N=1 → 8: not significant on af60 (9/20 better, p = 0.6).
 
 Figure: `temp/owned1/figs/table_latent_fusion_nsweep_af60_v3.png` (af60 only: N, PSNR, EF MAE, VTC NMAE,
-inference s/volume; scratchpad `table_nsweep.py`). `_v1`/`_v2` are superseded (EF slope column / contaminated
+inference s/volume; `latent/scripts/table_nsweep.py`). `_v1`/`_v2` are superseded (EF slope column / contaminated
 timing).
 
 ### 13.2 Inference time vs N (224, idle L40S, job 64068024)
@@ -544,7 +544,7 @@ or all 60 targets (`--step 1`).
 
 ### 13.4 Visuals (all viewed)
 
-- **Gated 12-phase cine, CMRx23_Test_P005 (hrv60 bundle), seq 224 trunk** — scratchpad `cine12_gif.py`, out
+- **Gated 12-phase cine, CMRx23_Test_P005 (hrv60 bundle), seq 224 trunk** — `latent/scripts/cine12_gif.py`, out
   `temp/owned1/e2/cine12_P005_v2/{vols.npz,psnr.json}`, GIF `temp/owned1/figs/gif_cine12/CMRx23_Test_P005_cine12.gif`
   (+ `_first.png`). Uses the bundle's `breath` (12 gated phases with breathing) as inputs and `gt` (12 phases):
   per non-reference plane N cyclic consecutive phases from a random start (manifest seed); reference plane window
@@ -566,8 +566,8 @@ Arms in `latent/e2_latdec.sh` (seq 224 recipe, K~U{2..12}, 30k steps, val every 
 - **base** (`latent/train_trunk_seq.py`): the current design (head reads per-frame tokens), length control.
 
 Held-out gtae gate (500 steps, 30 val): **A 21.6 dB (FAIL, not submitted)**, B 36.3, C 35.9
-(`latdecA_gtae500`, `latdecB_gtae500`, `clean_gtae500`). Read-gate-zero probe on the seq 224 trunk (scratchpad
-`eval_gate0.py`, learned gates |g| ≤ 0.05, all forced to 0 at eval): N=6 24.13 (vs 25.42), N=12 24.59 (vs 26.36)
+(`latdecA_gtae500`, `latdecB_gtae500`, `clean_gtae500`). Read-gate-zero probe on the seq 224 trunk
+(`latent/scripts/eval_gate0.py`, learned gates |g| ≤ 0.05, all forced to 0 at eval): N=6 24.13 (vs 25.42), N=12 24.59 (vs 26.36)
 → the trunk latent's read path carries 1.3–1.8 dB (`seq_gate0_evalN{6,12}`).
 
 Val heart PSNR at N=12 (running, 2026-10-16):
@@ -584,8 +584,8 @@ So far the current per-frame-token head leads by ~1.4 dB (B) and ~2 dB (C) at eq
 
 Ckpt `temp/owned1/e2/trunk_opt_rand_s10000/best.pt` (job 63890265, sacct COMPLETED 23:24:24). Same 30 val
 episodes, rand protocol; wrappers `latent/ef_eval_opt.py`, `latent/eval_af60_rand_opt.py` (import
-`latent.train_trunk_opt` to swap in the compiled class; ckpts interchange with `trunk.py`). Chain: scratchpad
-`e518_chain.sh`.
+`latent.train_trunk_opt` to swap in the compiled class; ckpts interchange with `trunk.py`). Chain:
+`latent/scripts/e518_chain.sh`.
 
 | N | 518 trunk | E1 rand | 224 trunk | eval-loop s/vol, mem (518) |
 |---|---|---|---|---|
@@ -602,7 +602,7 @@ episodes, rand protocol; wrappers `latent/ef_eval_opt.py`, `latent/eval_af60_ran
 | 518 trunk N=60 | 58.4 | 3.1 | 0.81 | 0.93 | −0.2 | 5.6 | 0.947 / 0.931 |
 | E1 rand8 / rand60 | 56.8 / 58.4 | 4.1 / 2.5 | 0.84 / **0.89** | 0.88 / 0.96 | −0.9 / −0.3 | 5.9 / 5.6 | 0.928, 0.941 / 0.897, 0.920 |
 
-All-z figures at N=60 (`e2/figs/allz_518_N60_val{0,1}.png`, scratchpad `allz_val.py`, viewed; 11 and 10 planes):
+All-z figures at N=60 (`e2/figs/allz_518_N60_val{0,1}.png`, `latent/scripts/allz_val.py`, viewed; 11 and 10 planes):
 pred matches GT closely, error on edges and at basal planes, **no ghosting**.
 
 **Gate:** PSNR(N=60) 29.49 ≥ 29.1 ✅; no ghosting ✅; EF slope 0.81 < E1's 0.89 ❌ → **FAIL** (significance of the
