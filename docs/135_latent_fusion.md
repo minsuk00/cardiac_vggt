@@ -8,8 +8,9 @@ table row means latent fusion.
 > **TL;DR & takeaway**
 > (2026-10-08 → 10-16. E1 and E2 were developed in worktrees `../vggt-latent` (`exp/shared-latent`) and
 > `../vggt-latent2` (`exp/latent-trunk`); since 2026-10-16 both live on ONE branch, **`exp/latent-fusion`**
-> (worktree `../vggt-latent2`), based on `exp/multiframe-writer` (whose `writer/`, `frame_selector/`,
-> `tools/writer/` the eval code imports). Older paths below that say `vggt-latent` mean this branch. Outputs are under
+> (worktree `../vggt-latent-fusion`; `../vggt-latent2` is a symlink to it, kept for the jobs submitted from
+> there), based on `exp/multiframe-writer` (whose `writer/`, `frame_selector/`, `tools/writer/` the eval code
+> imports). Older paths below that say `vggt-latent` or `vggt-latent2` mean this worktree. Outputs are under
 > `temp/owned1/{e1,e2,logs,figs}` = `/gpfs/accounts/jjparkcv_owned_root/jjparkcv_owned1/minsukc/vggt_latent_temp/`.)
 > **Question:** can CardioStitch use MANY frames per plane (not one) without the cost of global attention growing
 > as (N·P)², by fusing all frames into ONE shared per-plane 3D latent that is decoded directly to the target-phase
@@ -194,7 +195,8 @@ EF/VTC (`latent/ef_eval.py`; 30 val subjects, GT EF 58.7 %):
 
 ## 6. E2: latent fusion (target design)
 
-Worktree `/home/minsukc/vggt-latent2`, branch `exp/latent-trunk` (HEAD = main 6e6d6e6; all work untracked).
+Developed in worktree `/home/minsukc/vggt-latent2`, branch `exp/latent-trunk` (on main 6e6d6e6, untracked); now
+committed on `exp/latent-fusion`, worktree `/home/minsukc/vggt-latent-fusion`.
 Symlinks recreated by hand: `temp`, `scratch`, `data`, `evaluation/{volumes,checkpoints,comparison_figures}`.
 
 ### 6.1 Architecture (`latent/trunk.py` `LatentTrunk`; `trunk_opt.py` compiled; `trunk_g.py` any grid size)
@@ -464,7 +466,7 @@ gets copies of the target frame (all anchored); non-reference planes N=8 random 
 (stopped at step 675); `diag_unfreeze_s3000` (killed); `gtae_s2000` (OOM); `g224_overfit` (wrong `--eval-n`);
 all `smoke_*`.
 
-## 12. How to reproduce (from `/home/minsukc/vggt-latent2`, svr env, on a GPU node)
+## 12. How to reproduce (from `/home/minsukc/vggt-latent-fusion`, svr env, on a GPU node)
 
 ```bash
 # tests
