@@ -580,6 +580,11 @@ Val heart PSNR at N=12 (running, 2026-10-16):
 
 So far the current per-frame-token head leads by ~1.4 dB (B) and ~2 dB (C) at equal steps. Final verdict pending.
 
+**Final (2026-10-16):** B and C finished 30k steps: **B 26.10** (best = step 30000), **C 25.32**; base at step 24000
+= **27.52** (still running; its 30k checkpoint is the decode control C2 of docs/138). At every matched step base leads
+B by 1.4–1.9 dB and C by 1.7–2.3 dB. **Verdict: decoding the trunk latent (B, C) loses to the per-frame-token head;
+keep base.** No test eval of B/C (not needed for this verdict).
+
 ### 13.6 518 trunk final eval (the goal's fair comparison vs E1) — verdict: FAIL on EF slope
 
 Ckpt `temp/owned1/e2/trunk_opt_rand_s10000/best.pt` (job 63890265, sacct COMPLETED 23:24:24). Same 30 val

@@ -1,0 +1,4 @@
+acdc_hrv60_p0 N=12 {0: np.float32(1.0), 0.25: np.float32(0.908), 0.5: np.float32(0.845), 0.75: np.float32(0.815), 1: np.float32(0.829)}
+acdc_hrv60_p0 N=60 {0: np.float32(1.0), 0.25: np.float32(0.983), 0.5: np.float32(1.007), 0.75: np.float32(1.065), 1: np.float32(1.158)}
+cmrx2024_af60_p0 N=12 {0: np.float32(1.0), 0.25: np.float32(0.914), 0.5: np.float32(0.852), 0.75: np.float32(0.817), 1: np.float32(0.821)}
+cmrx2024_af60_p0 N=60 {0: np.float32(1.0), 0.25: np.float32(0.972), 0.5: np.float32(0.977), 0.75: np.float32(1.011), 1: np.float32(1.072)}

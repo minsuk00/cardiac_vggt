@@ -1,0 +1,30 @@
+12 ACDC_patient102
+12 ACDC_patient121
+12 CMRx23_Test_P005
+12 CMRx23_Train_P038
+12 CMRx24_Test_P001
+12 CMRx24_Train_P021
+12 CMRx25_R1test_Center002_Siemens_30T_CIMAX_P017
+12 CMRx25_R1val_Center004_Siemens_15T_Aera_P020
+12 MNMs_A1K2P5
+12 MNMs_D6E9U8
+
+N=12: base MAE (heart ROI, 10 targets/subj) 0.0359, n=10 subjects (LOSO)
+  A_pred_only          MAE 0.0375  (+4.4%; 1/10 subj better)
+  B_+residuals         MAE 0.0380  (+6.0%; 2/10 subj better)
+  C_+bestframe_only    MAE 0.0376  (+4.9%; 2/10 subj better)
+60 ACDC_patient102
+60 ACDC_patient121
+60 CMRx23_Test_P005
+60 CMRx23_Train_P038
+60 CMRx24_Test_P001
+60 CMRx24_Train_P021
+60 CMRx25_R1test_Center002_Siemens_30T_CIMAX_P017
+60 CMRx25_R1val_Center004_Siemens_15T_Aera_P020
+60 MNMs_A1K2P5
+60 MNMs_D6E9U8
+
+N=60: base MAE (heart ROI, 10 targets/subj) 0.0166, n=10 subjects (LOSO)
+  A_pred_only          MAE 0.0166  (-0.0%; 5/10 subj better)
+  B_+residuals         MAE 0.0162  (-2.4%; 8/10 subj better)
+  C_+bestframe_only    MAE 0.0161  (-3.2%; 7/10 subj better)

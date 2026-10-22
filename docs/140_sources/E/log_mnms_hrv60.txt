@@ -1,0 +1,2 @@
+mnms_hrv60 MNMs_A1K2P5 chk 0.0 {'b_mean': np.float64(0.355), 'b_pvmin': np.float64(0.436), 'b_slice': np.float64(0.583), 'grad': np.float64(0.254), 'intens': np.float64(0.356), 'd_bootN': np.float64(0.471), 'e_c2vote': np.float64(0.242), 'a_ref_plane': np.float64(0.377)}
+mnms_hrv60 MNMs_G1J5K3 chk 0.0 {'b_mean': np.float64(0.399), 'b_pvmin': np.float64(0.46), 'b_slice': np.float64(0.581), 'grad': np.float64(0.294), 'intens': np.float64(0.378), 'd_bootN': np.float64(0.464), 'e_c2vote': np.float64(0.28), 'a_ref_plane': np.float64(0.404)}

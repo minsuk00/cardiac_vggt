@@ -1,0 +1,39 @@
+n subjects 25 frame_check max 0.0
+
+===== N=12  (vote arm L; mean over subjects of per-subject mean over 60 targets; [sd over subjects])
+residual              rho        auc10    prho|grad  temporal rho  subj rho(MAE)  subj rho|dEF|
+b_mean        0.534[0.05]  0.803[0.03]  0.468[0.04]    0.373[0.27]        0.961        0.177
+b_pvmin       0.499[0.05]  0.756[0.03]  0.444[0.05]    0.586[0.22]        0.761        0.332
+b_slice       0.541[0.05]  0.780[0.04]  0.487[0.05]    0.621[0.22]        0.850        0.238
+grad          0.321[0.07]  0.688[0.05]  0.000[0.00]   -0.499[0.24]        0.895       -0.024
+intens        0.391[0.09]  0.705[0.06]  0.308[0.06]    0.208[0.47]        0.893        0.100
+d_bootN       0.487[0.07]  0.753[0.05]  0.425[0.07]    0.042[0.37]        0.953        0.206
+e_c2vote      0.530[0.07]  0.854[0.04]  0.463[0.08]    0.730[0.13]        0.991        0.252
+a_ref_plane   0.496[0.05]  0.776[0.02]    nan[nan]    0.552[0.14]        0.836        0.185
+subject |dEF| available n=25; mean MAE 0.0343
+C2 decode MAE 0.0272  (25/25 subjects better than vote)
+naive step toward slice beta=0.25: MAE 0.0347 vs 0.0343 (+1.0%, 12/25 better, p=9.6e-02)
+naive step toward slice beta=0.5 : MAE 0.0362 vs 0.0343 (+5.4%, 4/25 better, p=1.4e-04)
+naive step toward slice beta=1.0 : MAE 0.0420 vs 0.0343 (+22.4%, 0/25 better, p=6.0e-08)
+naive step toward pv    beta=0.25: MAE 0.0345 vs 0.0343 (+0.6%, 10/25 better, p=1.6e-01)
+naive step toward pv    beta=0.5 : MAE 0.0352 vs 0.0343 (+2.4%, 7/25 better, p=1.2e-02)
+naive step toward pv    beta=1.0 : MAE 0.0374 vs 0.0343 (+8.9%, 3/25 better, p=1.5e-05)
+
+===== N=60  (vote arm L; mean over subjects of per-subject mean over 60 targets; [sd over subjects])
+residual              rho        auc10    prho|grad  temporal rho  subj rho(MAE)  subj rho|dEF|
+b_mean        0.433[0.08]  0.794[0.03]  0.348[0.07]   -0.508[0.20]        0.956       -0.101
+b_pvmin       0.480[0.04]  0.769[0.02]  0.415[0.03]    0.246[0.23]        0.973       -0.083
+b_slice       0.594[0.04]  0.833[0.02]  0.545[0.04]    0.665[0.14]        0.986       -0.025
+grad          0.322[0.05]  0.708[0.03]  0.000[0.00]   -0.476[0.29]        0.922       -0.187
+intens        0.424[0.07]  0.739[0.04]  0.347[0.05]    0.019[0.34]        0.887       -0.123
+d_bootN       0.437[0.05]  0.748[0.03]  0.372[0.05]    0.245[0.29]        0.795       -0.146
+e_c2vote      0.369[0.06]  0.762[0.03]  0.273[0.06]    0.427[0.23]        0.959       -0.106
+a_ref_plane   0.433[0.07]  0.747[0.03]    nan[nan]    0.192[0.13]        0.899        0.061
+subject |dEF| available n=25; mean MAE 0.0192
+C2 decode MAE 0.0217  (0/25 subjects better than vote)
+naive step toward slice beta=0.25: MAE 0.0189 vs 0.0192 (-1.6%, 22/25 better, p=8.2e-06)
+naive step toward slice beta=0.5 : MAE 0.0190 vs 0.0192 (-1.2%, 18/25 better, p=4.2e-02)
+naive step toward slice beta=1.0 : MAE 0.0205 vs 0.0192 (+6.9%, 1/25 better, p=2.2e-05)
+naive step toward pv    beta=0.25: MAE 0.0192 vs 0.0192 (-0.1%, 25/25 better, p=6.0e-08)
+naive step toward pv    beta=0.5 : MAE 0.0192 vs 0.0192 (-0.2%, 23/25 better, p=8.3e-07)
+naive step toward pv    beta=1.0 : MAE 0.0192 vs 0.0192 (-0.2%, 18/25 better, p=1.5e-03)
