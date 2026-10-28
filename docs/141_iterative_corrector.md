@@ -378,6 +378,6 @@ ORACLE − ZERO = +9.6 dB, this is not "the light corrector can't use feedback":
 feedback; the real, GT-free feedback carries none beyond what the tokens already give (§3.7). The 360-bundle test
 confirmation was conditional on GO and was not run (`latent/iter_eval_full.sh` is ready).
 
-**Figures** (`latent/scripts/fig_iter_planes.py` → `figs/141/planes_val{000,040,080}.png`, every z-plane of 3 val
+**Figures** (`latent/scripts/fig_iter_planes.py` → `temp/owned1/iter_eval/figs_141/planes_val{000,040,080}.png` (GPFS), every z-plane of 3 val
 subjects, recon + |error| per arm): ITER and ZERO are visually R; FT60 mostly reduces the error on the outer
 (apical / basal) planes; ORACLE removes almost all error except the plane farthest from the reference.
