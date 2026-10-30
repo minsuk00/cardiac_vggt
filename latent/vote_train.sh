@@ -40,7 +40,7 @@ case "$ARM" in
   # docs/139 round 3 (R + one change each)
   Rref)     FLAGS="--sample rand --ref-sample rand" ;;
   R336)     FLAGS="--sample rand --img 336 --splat-res 336" ;;
-  R518)     FLAGS="--sample rand --img 518 --splat-res 518 --max-frames 160" ;;
+  R518)     FLAGS="--sample rand --img 518 --splat-res 518 --max-frames 160 --eval-n2 0" ;;   # N=60 val OOMs at D>=18 (docs/139 §2)
   R224s518) FLAGS="--sample rand --splat-res 518" ;;
   *) echo "bad ARM=$ARM"; exit 1 ;;
 esac

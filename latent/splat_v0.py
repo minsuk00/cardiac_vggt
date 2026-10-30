@@ -27,6 +27,7 @@ from vggt.utils.splat import splat_to_volume
 
 GRID = 256          # native in-plane grid of the splat / GT
 C_MAX = 15.0        # soft bound on the confidence logit c
+OFFLOAD_GB = 16.0   # no-grad: DPT-input tokens above this go to host RAM (exact copy; 518 at N=60, docs/139 §2)
 _activate_head = _dpt_mod.activate_head
 
 
@@ -64,6 +65,8 @@ class SplatTrunk(LatentTrunkG):
         lat = (tokens[:, ps:].view(D, K, P, -1).float().mean(1) + self.lat0).to(self._dt)
         tokens = tokens.to(self._dt)
         ctx = (pos, pos_f, pos_l, zf, zl, masks, scale)
+        nbytes = len(DPT_INTERMEDIATE_LAYERS) * n * P * 2048 * torch.finfo(self._dt).bits // 8
+        offload = not torch.is_grad_enabled() and nbytes > OFFLOAD_GB * 2 ** 30
         outs = []
         for i in range(len(self.mix)):
             if self.training and torch.is_grad_enabled():
@@ -71,7 +74,7 @@ class SplatTrunk(LatentTrunkG):
             else:
                 tokens, lat, o = self._block2(tokens, lat, i, ctx)
             if i in DPT_INTERMEDIATE_LAYERS:
-                outs.append(o)
+                outs.append(o.cpu() if offload else o)
         return outs
 
     def _block2(self, tokens, lat, i, ctx):
@@ -112,8 +115,8 @@ class VoteHead(nn.Module):
         for j, li in enumerate(DPT_INTERMEDIATE_LAYERS):
             toks[li] = outs[j][None]
         # per chunk: (1, m, R, R, 3), (1, m, R, R); checkpointed in training (DPT activations ~60 MB/frame)
-        def run(s, e):
-            sub = [None if t is None else t[:, s:e] for t in toks]
+        def run(s, e):                          # .to: no-op on GPU, H2D of the chunk when the trunk offloaded
+            sub = [None if t is None else t[:, s:e].to(images.device) for t in toks]
             return self.dpt(sub, images[None, s:e], 0, frames_chunk_size=None)
         dl, cl = [], []
         for s in range(0, n, chunk):
@@ -132,7 +135,8 @@ class VoteHead(nn.Module):
         # steps <= 0.06 in the range; V1's e^c term stays finite (prove-it 2026-10-16: unbounded c drifted to 94)
         logc = C_MAX * torch.tanh(logc / C_MAX)
         if self.rigid:
-            pooled = outs[-1].float().mean(1)                                        # (n, 2048) block-23 tokens
+            o = outs[-1]                                                             # (n, 2048) block-23 tokens
+            pooled = o.float().mean(1) if o.is_cuda else torch.cat([t.to(images.device).float().mean(1) for t in o.split(chunk)])
             d = d + self.shift(pooled)[:, None, None, :]
         if self.conf == "fixed":
             logc = torch.zeros_like(logc)

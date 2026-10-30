@@ -2,7 +2,7 @@
 # docs/138 §8: N sweep (1, 6, 12, 24, 60) of ONE model on the full test split (latent/eval_vote_full.py).
 # Array task i = (cohort i // 3, part i % 3): 10 cohorts (5 sources x af60/hrv60) x 3 parts = 30 tasks.
 # Per task: test (every frame a target) -> ef manifest -> nnU-Net seg (evaluation/src/engine/run_seg.sh,
-# untouched) -> EF/VTC/Dice score. Seg masks stay in <task>/ef_seg (GPFS). Resumable: finished subjects are skipped,
+# untouched) -> EF/VTC/Dice score. Seg masks + nnU-Net inputs end packed in <task>/ef_nifti.tar (GPFS). Resumable: finished subjects are skipped,
 # the manifest is kept when unchanged, nnU-Net skips existing segs. Merge after all tasks:
 #   python -m latent.eval_vote_full merge --out $OUT
 # Submit from the worktree root (bundles must be built and checked first):
@@ -30,9 +30,11 @@ PY=/home/minsukc/micromamba/envs/svr/bin/python
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True PYTHONPATH=.
 I=$SLURM_ARRAY_TASK_ID
 echo "[sbatch] $(hostname) CKPT=$CKPT OUT=$OUT task=$I"
+TD="$OUT/tasks/$($PY -c "from latent.eval_vote_full import task_of; c, k = task_of($I, 3); print(f'{c}_p{k}')")"
+[ -f "$TD/ef_nifti.tar" ] && { echo "[sbatch] $TD already scored + packed"; exit 0; }
 $PY -u -m latent.eval_vote_full test --ckpt "$CKPT" --out "$OUT" --task $I
 $PY -u -m latent.eval_vote_full manifest --out "$OUT" --task $I
-TD="$OUT/tasks/$($PY -c "from latent.eval_vote_full import task_of; c, k = task_of($I, 3); print(f'{c}_p{k}')")"
 bash evaluation/src/engine/run_seg.sh "$TD/ef_in" "$TD/ef_seg"
 $PY -u -m latent.ef_score_gt score --inp "$TD/ef_in" --seg "$TD/ef_seg" --out "$TD/ef" --figs "$TD/ef"
+bash latent/scripts/pack_ef.sh "$TD"           # ~10k NIfTIs -> 1 tar: the owned1 fileset is inode-capped (docs/139 §3)
 echo "[sbatch] done"
