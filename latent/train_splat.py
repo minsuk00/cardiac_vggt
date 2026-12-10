@@ -49,7 +49,7 @@ MM = torch.tensor(L.rv.MM_PER_NORM)                                             
 # args that define the arm / schedule: a resume with any of them changed is refused
 ARM_KEYS = ("steps", "lr", "lr_frame", "lr_head", "k_range", "sample", "conf", "rigid", "render", "no_delta",
             "conf_loss", "n_frames", "heart_w", "window", "seed", "gtae", "fixed_episode",
-            "img", "init", "splat_res", "ref_sample", "max_frames")
+            "img", "init", "splat_res", "ref_sample", "max_frames", "gather_w", "ref_clean")
 
 
 def init_ckpt(img, init=""):
@@ -91,11 +91,12 @@ def rand_ref_window(f_ref, n_frames, k, rng):
     return np.insert(others, slot, f_ref), slot
 
 
-def episode(sample, resp_cfg, rng, dev, n_frames, k, mode, ref_mode="seq"):
+def episode(sample, resp_cfg, rng, dev, n_frames, k, mode, ref_mode="seq", ref_clean=False):
     """seq: latent.train_trunk_seq.seq_episode (consecutive windows). rand: same, then every non-reference
     plane's window replaced by k frames drawn at random from the stream. ref_mode='rand' (Rref, only with
-    mode='rand'): the reference plane too (rand_ref_window), tslot = the target frame's slot."""
-    ep = TS.seq_episode(sample, resp_cfg, rng, dev, n_frames, k)
+    mode='rand'): the reference plane too (rand_ref_window), tslot = the target frame's slot.
+    ref_clean (Rclean, docs/143): the anchored target frame is rendered without breathing (latent.train)."""
+    ep = TS.seq_episode(sample, resp_cfg, rng, dev, n_frames, k, ref_clean=ref_clean)
     if mode == "rand":
         D, ref = ep["cand"].shape[0], ep["ref"]
         r = L.rand_cand(D, n_frames, k, rng)
@@ -135,6 +136,21 @@ def conf_loss(frames, aux, gt, gamma, alpha):
     return ((gamma * c.exp() * e - alpha * c) * m).sum() / m.sum().clamp(min=1)
 
 
+def gather_loss(frames, aux, gt):
+    """training/loss.py's gather-placement auxiliary (docs/37) on every frame: |V_gt(x_i + Delta_i) - I_i| over real
+    (non-padded, I > 1e-3) pixels, gradient into Delta. Unweighted by the vote confidence, as in the paper recipe."""
+    n = frames.shape[0] * frames.shape[1]
+    assert aux["d"].shape[1] == GRID, "gather is defined at the native splat (splat_res 256)"
+    xs = torch.linspace(-1, 1, GRID, device=gt.device)
+    yy, xx = torch.meshgrid(xs, xs, indexing="ij")
+    sc = torch.stack([xx.expand(n, -1, -1), yy.expand(n, -1, -1), aux["z_frame"][:, None, None].float().expand(-1, GRID, GRID)], -1)
+    pos = (sc + aux["d"].float()).reshape(1, -1, 3)
+    with torch.autocast("cuda", enabled=False):
+        I = frames.float().reshape(1, -1)
+        m = (I > 1e-3).float()
+        return ((sample_volume(gt.float()[None], pos, aux["z_scale"]) - I).abs() * m).sum() / m.sum().clamp(min=1)
+
+
 def fov_mask(frames):
     """(D, K, H, W) -> float mask of the plane's field of view (any frame > 1e-3 there), as vote()."""
     return (frames > 1e-3).any(1, keepdim=True).expand_as(frames).float()
@@ -162,7 +178,8 @@ def evaluate(trunk, head, items, resp_cfg, dev, a, n=None):
     trunk.eval(); head.eval()
     rows = []
     for vi, b in items:
-        ep = episode(b, resp_cfg, np.random.default_rng(777 + vi), dev, a.n_frames, n or a.eval_n, "seq")
+        ep = episode(b, resp_cfg, np.random.default_rng(777 + vi), dev, a.n_frames, n or a.eval_n, "seq",
+                     ref_clean=a.ref_clean)
         if ep["heart"] is None or not ep["heart"].any():
             continue
         if a.gtae:
@@ -217,6 +234,9 @@ def main(argv=None):
     ap.add_argument("--conf-loss", default="", help="'gamma,alpha' (arm V1)")
     ap.add_argument("--n-frames", type=int, default=60)
     ap.add_argument("--heart-w", type=float, default=0.5)
+    ap.add_argument("--gather-w", type=float, default=0.0, help="gather-placement auxiliary weight (paper recipe 0.5)")
+    ap.add_argument("--ref-clean", action="store_true",
+                    help="arm Rclean (docs/143): the anchored reference frame without breathing, train AND val")
     ap.add_argument("--val-every", type=int, default=2000)
     ap.add_argument("--eval-n", type=int, default=12)
     ap.add_argument("--eval-n2", type=int, default=60, help="second val N (logged, not used for best.pt); 0 = off")
@@ -245,7 +265,7 @@ def main(argv=None):
     if a.eval_only:
         if a.eval_only != "init":
             TT.load_trainable(trunk, head, torch.load(a.eval_only, map_location=dev, weights_only=False)["model"])
-        p = os.path.join(a.out, f"eval_n{a.eval_n}{'_gtae' if a.gtae else ''}.json")
+        p = os.path.join(a.out, f"eval_n{a.eval_n}{'_gtae' if a.gtae else ''}{'_refclean' if a.ref_clean else ''}.json")
         if os.path.exists(p):
             raise SystemExit(f"{p} exists")
         t0 = time.time()
@@ -303,7 +323,7 @@ def main(argv=None):
         k = 1 if a.gtae else int(rng.integers(k_lo, k_cap(k_lo, k_hi, a.max_frames, np.asarray(b["phases"]).shape[1]) + 1))
         if a.fixed_episode:
             k = a.eval_n
-        ep = episode(b, resp_cfg, ep_rng, dev, a.n_frames, k, a.sample, a.ref_sample)
+        ep = episode(b, resp_cfg, ep_rng, dev, a.n_frames, k, a.sample, a.ref_sample, a.ref_clean)
         if a.gtae:
             gtae(ep)
         (V, aux), frames = forward(trunk, head, b, ep, dev, aux=True)
@@ -312,6 +332,10 @@ def main(argv=None):
             lc = conf_loss(frames, aux, ep["gt"], *cl)
             loss = loss + lc
             parts["conf"] = float(lc)
+        if a.gather_w > 0:
+            lg = gather_loss(frames, aux, ep["gt"])
+            loss = loss + a.gather_w * lg
+            parts["gather"] = float(lg)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_([p for g in opt.param_groups for p in g["params"]], 1.0)

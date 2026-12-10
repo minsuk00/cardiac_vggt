@@ -1,6 +1,8 @@
 # 141 — Iterative (SVoRT / ENS-style) corrector on the every-frame vote (arm R, N=60)
 
 > **TL;DR & takeaway** (2026-10-21 → 10-26, branch `exp/iter-corrector`, worktree `../vggt-iter`)
+> - **Follow-up (docs/142):** why the feedback fails (R's confidence is a phase blend) and an anchor probe showing
+>   GT-free feedback adds nothing even on a perfect-phase anchor.
 > - **Final verdict (§4, the 4 full 4000-step arms, all 90 val subjects + 20 + 20 test bundles): NO-GO.**
 >   ITER (real feedback) **ties** ZERO (feedback zeroed): +0.13 vs +0.16 dB heart PSNR over R, ITER − ZERO −0.03 dB.
 >   The plain N=60 head fine-tune FT60 beats both (+0.41 dB) but worsens EF (|dEF| 3.42 vs R 2.59 pp, EF biased low).
@@ -19,7 +21,22 @@
 >   Spearman ρ 0.42 (pixels 0.04), while R's own confidence uses only 0.15 of it. Breathing: tokens 0.94, R's c 0.86.
 >   Reweighting the vote by the token-predicted phase distance gains at most **+0.08 dB** (6/30 subjects ≥ +0.3);
 >   by the TRUE phase distance, **+6.5 dB** (30/30). So ORACLE's headroom is target-phase identification off the
->   reference plane. The information R's tokens hold is real but too weak to use: **the NO-GO holds in practice.**
+>   reference plane. For a linear read of frozen, mean-pooled tokens the information is too weak to use.
+> - **Scope (debate 5, §5):** the NO-GO covers the head-level corrector on a frozen trunk with GT-free pixel feedback.
+>   The probe ρ 0.42 is a LOWER bound on what R's tokens hold (linear, mean-pooled, frozen), not a ceiling.
+>   In-trunk feedback (re-running the attention blocks on the error signal) was not built.
+> - **§5 cheap test of in-trunk feedback (MEASURED): KILL.** An equal-capacity set-attention probe on frozen R
+>   gains Δρ +0.017 and +0.002 dB from GT-free residuals (leave-one-out, cross-plane, reference-anchored, plus one
+>   reweight iterate) over tokens alone (ρ 0.44, +0.05 dB). The GT-residual positive control reaches ρ 0.70 and +6.0 dB.
+>   The LV contraction-state oracle is worth +2.0 of the phase oracle's +6.6 dB.
+> - **§6 in-trunk feedback, TRAINED (9 arms, 90 val + 40 test, MEASURED): NO-GO for all three families** (loop
+>   re-run of blocks 12–23, interleaved inject before blocks 12/16/20, confidence bias on the latent write).
+>   Feedback minus its own ZERO, paired: val −0.03 / −0.04 / +0.01 dB (95 % CIs exclude +0.3), test (20 subjects)
+>   −0.07 / −0.14 / −0.02 dB. Every trunk arm,
+>   ZERO and plain fine-tune included, gains ≈ +0.5 dB over R — that is the fine-tune of blocks 12–23, not feedback.
+>   ORACLE (GT error) reaches +15 dB, so the path can carry a strong signal. Debate 6: CONCLUSIVE-WITH-SCOPE (N=60,
+>   one seed, this vote-residual E); untested: small N, other error signals, a graded (noisy) oracle. Best arm:
+>   t_ft (plain blocks 12–23 + head fine-tune), test 31.70 vs R 31.09 dB, |dEF| 2.93 vs 2.59 pp.
 >
 > History, in order:
 > - **v1 (the docs/140 §8 design) is a dead end, and the reason is a design error:** its 0.1M-param per-frame
@@ -309,8 +326,10 @@ subjects, λ 1), scored on the same 30 val episodes. Heart PSNR gain over R:
 (n/30 = subjects ≥ +0.3 dB.) Knowing each frame's phase distance is worth +6.5 dB, which is the ORACLE corrector's
 gain, so ORACLE's headroom is phase identification. The token estimate (ρ 0.42) converts to at most +0.08 dB. A ρ ≈ 0.4
 ranking within a plane is too noisy to reweight with: down-weighting the predicted-far frames also drops near ones.
-**So the information is present but too weak to use:** the NO-GO holds in practice, and the bottleneck is
-identifying target-phase frames off the reference plane. Any feedback or correction scheme has to supply that.
+**So, for this probe, the information is present but too weak to use**, and the bottleneck is identifying
+target-phase frames off the reference plane. Any feedback or correction scheme has to supply that. Scope: a linear
+ridge on mean-pooled frozen block-11/23 tokens (60 train subjects, λ at the grid edge) is a lower bound on what the
+tokens hold, not a ceiling; a nonlinear, spatial or trained readout could do better (debate 5, §5).
 
 ### 3.5 Memory / time at the worst case (MEASURED, L40S, `latent/scripts/mem_head.py`, `temp/owned1/iter/memprobe_head/`)
 
@@ -375,9 +394,178 @@ FT60's EF bias is −3.1 / −3.7 pp (af60 / hrv60) vs R's −1.5 / −2.2: its 
 Paired per val subject: ITER − ZERO −0.03 dB (ITER better in 47 %); FT60 − R +0.41 dB (≥ +0.3 in 52 %).
 **Verdict: NO-GO** (mean margin < 0.2 dB, and the small gain over R shows equally in ZERO and more in FT60). Since
 ORACLE − ZERO = +9.6 dB, this is not "the light corrector can't use feedback": the corrector uses informative
-feedback; the real, GT-free feedback carries none beyond what the tokens already give (§3.7). The 360-bundle test
+feedback; in this head-level design the real, GT-free feedback adds nothing over ZERO. Whether feedback routed
+back through the attention trunk helps is untested (§5). The 360-bundle test
 confirmation was conditional on GO and was not run (`latent/iter_eval_full.sh` is ready).
 
 **Figures** (`latent/scripts/fig_iter_planes.py` → `temp/owned1/iter_eval/figs_141/planes_val{000,040,080}.png` (GPFS), every z-plane of 3 val
 subjects, recon + |error| per arm): ITER and ZERO are visually R; FT60 mostly reduces the error on the outer
 (apical / basal) planes; ORACLE removes almost all error except the plane farthest from the reference.
+
+## 5. Debate 5 + cheap test of IN-TRUNK feedback (2026-10-29 → 30)
+
+**Question (user):** iterate inside the 24 attention blocks — predict Δ mid-trunk, splat, compare the inputs with the
+current volume, feed the error back into the remaining blocks (ENS / SVoRT style). §3–4 never tested that.
+
+**Debate 5 (5 agents, read-only).** All agree it was untested, and that the §3.7 probe (linear, mean-pooled, frozen
+tokens) is a lower bound, not a ceiling (doc wording scoped accordingly). The error signal is a deterministic
+function of the inputs, so it can add computation, not information. Odds: advocate 15–20 %, skeptic ≤ 10 %
+(single frames cannot tell systole from filling at the same cavity size). Literature: SVoRT's volume feedback is
+worth +0.43 dB (CITED, MICCAI 2022 Table 1); loops help when each pass brings new data or an exact operator (RAFT
+lookup, DeepIM render, MoDL k-space; CITED). Agreed plan: settle it with frozen-R probes before building anything.
+
+**Step 1: headroom with a contraction-state label** (MEASURED, `latent/scripts/probe_headroom.py`,
+`temp/owned1/iter2/headroom/`; same 60 train / 30 val episodes as §3.7). Per-phase LV volumes from nnU-Net Task114
+on every GT phase of the 90 subjects (`latent/scripts/dump_phase_lv.py`, `temp/owned1/iter2/lv/`, seg masks kept;
+median (max−min)/max 0.64, end-systole at phases 4–7). Label |dLV| = |LV(φ_f) − LV(φ_t)| / LV range. (A GT-free
+blood-pool proxy was rejected first: ρ vs nnU-Net LV 0.85 mean, but 0.0–0.6 on 3/20 CMRx2024 test subjects.)
+
+| reweight c' = c0 − α·label (best α) | within-plane ρ to \|dφ\| | heart PSNR vs R |
+|---|---|---|
+| true \|dφ\| (phase oracle) | 1 | +6.56 dB (30/30 ≥ +0.3) |
+| true \|dLV\| (contraction-state oracle) | 0.56 | +1.96 dB (22/30) |
+| R's tokens → \|dφ\| (ridge) | 0.42 | +0.08 dB (6/30) |
+| R's tokens → \|dLV\| (ridge; ρ to \|dLV\| 0.58) | — | +0.06 dB (3/30) |
+
+LV contraction state explains ≈ 30 % of the phase oracle's gain. The rest needs phase identity beyond cavity size.
+Still, +2 dB is reachable in principle from contraction state, so step 1 alone does not kill the idea.
+
+**Step 2: ρ → dB calibration** (MEASURED, same script): true |dφ| + Gaussian noise.
+
+| ρ | 1.00 | 0.90 | 0.72 | 0.55 | 0.45 | 0.31 | 0.25 |
+|---|---|---|---|---|---|---|---|
+| dB (best α) | +6.56 | +4.29 | +2.40 | +1.73 | +1.05 | +0.49 | +0.21 |
+
+ρ* (+0.3 dB) ≈ 0.27 for random errors. But R's tokens reach ρ 0.42 for only +0.08 dB: their errors are structured
+(e.g. whole-frame systole/filling confusions), not random. So ρ is not a sufficient statistic, and the dB gate decides.
+
+**Step 3: decisive set-probe** (MEASURED, `latent/scripts/probe_setprobe.py`, `temp/owned1/iter2/setprobe/`).
+Frozen R; 200 train subjects fit + 20 hold-out (early stopping) + stratified 30 val, N=60. One permutation-invariant
+set-probe per arm (token projection + feature MLP → 2 self-attention layers over a plane's 60 frames + the
+reference frame's token, no positional encoding → per-frame |dφ|). Same architecture in every arm; inputs an arm does
+not get are zeroed. Features are 16 × 16 spatial maps (a token-sized cell) over the FOV:
+- pix = I, I_ref;
+- res = GT-free residuals: leave-one-out render |I − ŷ_LOO|, cross-plane |I − V(z ∓ 1)|, inward neighbour (on the
+  reference plane |I − I_ref|), + centre means;
+- it = res recomputed after one probe-driven reweight (α 1);
+- gt = |I − GT(landing)| (positive control, not GT-free).
+Scored by within-plane ρ and by reweighting the vote (α swept).
+
+| arm | ρ | heart PSNR vs R | vs control (tok): Δρ / ΔdB / frac ≥ +0.3 |
+|---|---|---|---|
+| tok (control) | 0.440 | +0.05 (6/30) | — |
+| tok+pix | 0.429 | +0.04 (7/30) | — |
+| **tok+pix+res** | 0.457 | +0.05 (5/30) | **+0.017 / +0.002 / 7 %** |
+| **tok+pix+res+it** | 0.456 | +0.06 (5/30) | **+0.016 / +0.006 / 10 %** |
+| tok+pix+shuf (negative control) | 0.448 | +0.05 (4/30) | +0.008 / −0.004 / 3 % |
+| pix+res (no tokens) | 0.377 | +0.03 (3/30) | −0.063 / −0.018 / 10 % |
+| tok+pix+gt (positive control) | **0.696** | **+6.00 (30/30)** | +0.256 / +5.95 / 100 % |
+
+Verifiers: the positive control reaches ρ 0.70 and +6.0 dB, so the pipeline can find phase information when it is
+present. The shuffled negative control equals tok. Single untrained features: GT error (centre mean) ρ 0.36; the
+GT-free residual scalars 0.08–0.20, unchanged by the iterate (0.09–0.20).
+
+**Verdict: KILL** (gate: Δρ < 0.05 and ΔdB < +0.15). The GT-free residuals, including the cross-plane and
+reference-anchored ones and one reweight iterate, add nothing a trained set-attention readout of the tokens does not
+already have. A nonlinear, frame-attending readout of the tokens (ρ 0.44, +0.05 dB) does no better than the linear
+probe (0.42, +0.08), so the §3.7 "lower bound" did not hide a better token readout either (for mean-pooled tokens;
+UNVERIFIED for spatial tokens). Consequence for in-trunk feedback: blocks 12–23 would receive this same residual
+signal; the probe shows it carries no extra phase information at this resolution. So the in-trunk build is not
+recommended. UNVERIFIED caveat: a trunk that re-attends at full spatial resolution could compute something a 16 × 16
+probe cannot. Its only lever would be a better phase readout. Neither the tokens nor the residuals show one, and the
+remaining headroom is mostly phase identity beyond contraction state (step 1).
+
+## 6. In-trunk feedback, trained (2026-10-30 → 11-01)
+
+The user chose to train the real in-trunk arms despite the §5 KILL: probes are one-sided, so a learned comparison
+inside the trunk is the real test.
+
+**Design** (`latent/trunk_corrector.py`, `latent/train_trunk_iter.py --kind loop|inter|conf`). Premises: gating-free
+(image + z; target only via the slot-0 reference), no frame selection, permutation-invariant, pixels never edited,
+works at inference. R's blocks 0–11 frozen; a trainable copy of blocks 12–23 + head (lr 1e-5), new parts (lr 1e-3)
+zero-init, so an untrained corrector == R. Train D ≤ 15, K = 60. Feedback E = (frame − leave-one-out
+confidence-weighted vote at the frame's landing points)·fov, 1 map per frame (closed-form LOO: one splat sum minus
+each frame's own share). ZERO = same model and compute, E ≡ 0 (conf: bias input constant). ORACLE = E from the GT
+volume (plumbing check only, not an eval arm).
+
+| family | mechanism | steps |
+|---|---|---|
+| loop: t_iter / t_zero / t_oracle | R's full pass, then E → zero-init conv-MLP inject at the block-11 tokens → re-run blocks 12–23 + head; 1–3 detached passes | 4000 |
+| inter: t_inter / t_inter_zero / t_inter_oracle | one pass; before blocks 12, 16, 20 a head-copy readout (taps so far) → vote → E → its own inject added to the tokens | 6400 |
+| conf: t_conf / t_conf_zero | one pass; the same readouts give c → patch-pooled log-sigmoid(c) as a learnable zero-init per-(block, head) bias on the frame → plane-latent WRITE logits of later blocks | 6400 |
+| t_ft | blocks 12–23 + head fine-tuned, no feedback (equal capacity, no new parts) | 6500 |
+
+**Tests** (MEASURED, `latent/test_trunk_corrector.py`, 31/31 pass): split identity; per kind init == R bit-exact,
+ZERO independent of the feedback source, permutation invariance (fp32, readouts' Δ/c for inter/conf because
+near-empty voxels amplify float noise), gradients only in trainable parts, readout freshness; every check fault-injected
+(10 faults, each fires). `eval_iter.py` smoke with untrained correctors: all 3 kinds == R within 4e-6 (4 test
+subjects × 2 rhythms). Memory at D=15, K=60 (L40S): loop 37.6 GB / 47.8 s/step (3 passes), inter 37.2 / 29.6,
+conf 35.9 / 29.1. Inter readout losses are back-propagated immediately with detached taps (head-only gradient);
+holding all readout graphs OOMed.
+
+**Training** (MEASURED, spgpu2 jobs 65077270–78, all COMPLETED, 23–36 h each). Step-500 plumbing gate passed:
+ORACLE − ZERO = +11.9 dB (loop, 30/30 subjects ≥ +1) and +8.6 dB (inter, 28/30); inject weights off init. At the
+end (training val, stratified 30): ORACLE 45.13 / 45.14 dB vs ZERO 30.54 / 30.64 (R 30.00), so the injected
+error path is learned and used when the error is informative. Caveat: ZERO's inject is not strictly inert — with
+E ≡ 0 the conv bias still passes, a learned constant token offset; both arms of a pair have it.
+
+**Eval** (MEASURED, `latent/iter_eval.sh`, `temp/owned1/iter_eval2/<arm>`, gates `latent/scripts/trunk_gates.py` →
+`temp/owned1/iter_eval2/gates.json`; R and FT60 from §4 `temp/owned1/iter_eval/`). best.pt = best training-val
+(stratified 30 ⊂ the 90 val) step: t_iter 2500, t_zero 3500, t_inter 1000, t_inter_zero 4500, t_conf 3500,
+t_conf_zero 4000, t_ft 4000. Loop arms at 3 passes. m60 heart PSNR, dB:
+
+| arm | val 90 | test (20 subjects × af60 + hrv60 = 40 bundles) | \|dEF\| pp | slope | VTC NMAE % | holes |
+|---|---|---|---|---|---|---|
+| R | 29.01 | 31.09 | 2.59 | 1.00 | 5.00 | 0 |
+| FT60 (head only, §4) | 29.42 | 31.50 | 3.42 | 1.03 | 4.84 | 0 |
+| **t_ft** | 29.52 | **31.70** | 2.93 | 1.02 | 4.88 | 0 |
+| t_iter | 29.48 | 31.55 | 3.10 | 1.03 | 4.78 | 0 |
+| t_zero | 29.51 | 31.62 | 2.95 | 1.03 | 4.82 | 0 |
+| t_inter | 29.50 | 31.55 | 2.81 | 1.03 | 4.93 | 1e-4 |
+| t_inter_zero | 29.54 | 31.69 | 3.23 | 1.02 | 4.84 | 0 |
+| t_conf | **29.55** | 31.67 | 3.08 | 1.03 | 4.88 | 0 |
+| t_conf_zero | 29.54 | 31.69 | 3.03 | 1.02 | 4.89 | 0 |
+
+Paired per subject, feedback minus its own ZERO. Val: mean, bootstrap 95 % CI, fraction > 0. Test: the 2 rhythms are
+averaged per subject first (their paired differences correlate r 0.70–0.95), n = 20; paired t in brackets:
+
+| family | val 90 | test 20 subjects |
+|---|---|---|
+| loop | −0.03 [−0.08, +0.04], 46 % (t −0.8) | −0.07, 5/20 > 0 (t −2.9) |
+| inter | −0.04 [−0.20, +0.13], 44 % (t −0.5) | −0.14, 6/20 (t −1.7) |
+| conf | +0.01 [−0.06, +0.07], 60 % (t 0.2) | −0.02, 10/20 (t −0.8) |
+
+Every val CI excludes the +0.3 dB GO bar; minimum detectable effect (80 % power) ≈ 0.09 dB for loop / conf, ≈ 0.24 dB
+for inter. On the 60 val subjects NOT in the 30-subject checkpoint-selection set, X − ZERO is −0.01 / +0.02 / +0.02 dB
+(all |t| ≤ 0.5), so selection leakage does not drive the result. Checkpoint selection is noisy (training val swings
+0.5–1 dB between neighbouring steps; t_inter's best step 1000 ties its step 6400, 30.52 vs 30.51); comparing each pair
+at its LAST step instead gives training-val X − ZERO −0.13 (loop) / −0.12 (inter) / −0.00 (conf), the same sign.
+
+Gate X − max(X-ZERO, FT, FT60) ≥ +0.3 dB in ≥ 70 % of val subjects: loop 4 %, inter 11 %, conf 1 % (means −0.30,
+−0.31, −0.27 dB). This gate is near-unreachable by construction: a null arm scored the same way (ZERO − max of the
+others) passes in only 1–2 % of subjects, so the X − ZERO contrast above carries the verdict, not this margin. EF: |dEF| ≤ R + 0.3 = 2.89 pp fails for loop (3.10) and conf (3.08), passes for inter (2.81); slope
+1.02–1.03 and VTC NMAE ≤ R pass for all; holes ≈ 0.
+
+EF / VTC paired per test subject (20, rhythms averaged; feedback − ZERO; |dEF| pp and VTC NMAE %, negative = better):
+loop |dEF| +0.14 (t +1.7), VTC −0.04 (t −1.2); inter |dEF| **−0.42** (t −1.9, better in 15/20), VTC +0.09 (t +1.5);
+conf |dEF| +0.05 (t +0.5), VTC −0.01 (t −0.3). Inter's EF edge comes from a weak control: t_inter_zero (3.23 pp) is the
+worst ZERO arm, and t_inter vs t_ft is −0.12 (t −0.6), vs t_zero −0.14 (t −0.7), vs R +0.22 (t +1.1). Every trunk arm
+biases EF lower than R (−2.8 to −3.1 vs −1.8 pp) while VTC NMAE improves slightly (4.78–4.93 vs 5.00).
+
+**Verdict: NO-GO for all three families.** Every trunk arm gains ≈ +0.5 dB over R (val +0.47 to +0.54, test +0.46
+to +0.61, ≥ 95 % of test subjects), and the ZERO arms and t_ft gain the same: the gain is from fine-tuning blocks
+12–23 at N=60, not from feedback. This vote-residual E gives no gain ≥ 0.1 dB (val 95 % CI upper bounds +0.04 /
++0.13 / +0.07 dB); test leans negative (loop −0.07 dB, t −2.9 over 20 subjects; inter and conf not significant), one
+seed per arm, so "harmful" is not established. Iterates are flat (t_iter training val 30.49–30.50 at passes 1–5).
+ORACLE's +15 dB shows the injection path can carry a strong correction; it does NOT show that a weak, realistic
+signal (+1–2 dB, §5 step 1) would be learned through it, and ORACLE leaks target-phase membership. Consistent with
+§5's probe (ΔdB +0.002), but "the GT-free error carries no usable information" is not proven by this run.
+Debate 6 (3 agents: advocate, skeptic, methodologist; 2026-11-01): all three call it **CONCLUSIVE-WITH-SCOPE**.
+Scope: N=60, one seed, the LOO confidence-weighted vote residual as a 1-channel inject (inter: head-only readout
+gradients), fine-tuned copy of blocks 12–23. Not covered: small N, other error signals (reference-anchored /
+cross-plane, or a learned frame-vs-volume comparison given both I and ŷ), end-to-end gradient through the readouts.
+Cheapest test that would change it (advocate): a graded oracle — loop kind, ~2000 steps, E = I − GT(landing) + noise
+calibrated to ≈ +1–1.5 dB on the §5 scale; if the trunk recovers little of it, this trained null is uninformative. Best control: t_ft (test 31.70 dB, +0.20 over FT60,
+|dEF| 2.93 vs FT60 3.42), the strongest N=60 arm here, though its |dEF| is 0.34 pp over R. UNVERIFIED: whether
+feedback would help at small N (all arms N=60) or with a different error signal (e.g. a learned comparison of raw
+frames rather than a vote residual).

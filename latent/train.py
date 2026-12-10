@@ -66,11 +66,13 @@ def rand_cand(D, n_frames, k, rng):
     return np.stack([rng.choice(n_frames, k, replace=False) for _ in range(D)])
 
 
-def oracle_episode(sample, resp_cfg, rng, dev, n_frames, k, rand=False):
+def oracle_episode(sample, resp_cfg, rng, dev, n_frames, k, rand=False, ref_clean=False):
     """One training subject -> 60-frame episode (HRV rhythm, frame-wise breathing as writer/data.py)
     -> per plane the top-k frames by the oracle score -(dphi/0.5)^2 - (|dz|/2mm)^2; rand=True: k frames
     uniformly at random instead (the oracle top-1 is still returned as 'oracle1', for reference only).
-    Either way the reference plane shows its target-phase frame f_ref (CardioStitch reference slot)."""
+    Either way the reference plane shows its target-phase frame f_ref (CardioStitch reference slot).
+    ref_clean=True (docs/143, arm Rclean): that one frame bundle[f_ref, ref] is re-rendered with zero breathing
+    displacement (a breathing-tracked reference); no RNG draw, so every other value is unchanged."""
     phases = torch.as_tensor(np.asarray(sample["phases"]), dtype=torch.float32, device=dev)
     D = phases.shape[1]
     dz = float(np.asarray(sample["dz_mm"]).reshape(-1)[0])
@@ -79,6 +81,9 @@ def oracle_episode(sample, resp_cfg, rng, dev, n_frames, k, rand=False):
     disp = fd.sample_breathing(D, n_frames, resp_cfg, rng)                           # (D, F, 3) (dz, dy, dx) mm
     bundle = render_frac(phases, pos, disp, dz)                                      # (F, D, H, W)
     f_ref = int(rng.integers(n_frames))
+    if ref_clean:
+        col = slice(f_ref, f_ref + 1)
+        bundle[f_ref, ref] = render_frac(phases, pos[:, col], np.zeros_like(disp[:, col]), dz)[0, ref]
     target = float(pos[ref, f_ref])
     lo, w = int(np.floor(target)), target - np.floor(target)
     gt = (1 - w) * phases[lo % T12] + w * phases[(lo + 1) % T12]                    # unbreathed, at the target

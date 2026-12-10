@@ -21,10 +21,10 @@ _episode = L.oracle_episode
 _build_inputs = TT.build_inputs
 
 
-def seq_episode(sample, resp_cfg, rng, dev, n_frames, k, rand=True):
+def seq_episode(sample, resp_cfg, rng, dev, n_frames, k, rand=True, ref_clean=False):
     """latent.train.oracle_episode (bundle, f_ref, gt, heart unchanged) with cand = per-plane windows of k
     consecutive frames; the reference plane's window contains f_ref at slot 'tslot'."""
-    ep = _episode(sample, resp_cfg, rng, dev, n_frames, k, rand=True)
+    ep = _episode(sample, resp_cfg, rng, dev, n_frames, k, rand=True, ref_clean=ref_clean)
     D, ref = ep["cand"].shape[0], ep["ref"]
     f_ref = int(ep["cand"][ref, 0])
     start = rng.integers(0, n_frames - k + 1, size=D)

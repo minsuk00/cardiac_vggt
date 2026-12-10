@@ -39,6 +39,10 @@ case "$ARM" in
   V4) FLAGS="--render fetch" ;;
   # docs/139 round 3 (R + one change each)
   Rref)     FLAGS="--sample rand --ref-sample rand" ;;
+  # docs/142: R + the paper's gather-placement auxiliary (0.5); R_rerun = R from this tree as its paired control
+  RG)       FLAGS="--sample rand --gather-w 0.5" ;;
+  # docs/143: R + a breathing-tracked (unbreathed) anchored reference frame, train + val; control = R_rerun
+  Rclean)   FLAGS="--sample rand --ref-clean" ;;
   R336)     FLAGS="--sample rand --img 336 --splat-res 336" ;;
   R518)     FLAGS="--sample rand --img 518 --splat-res 518 --max-frames 160" ;;
   R224s518) FLAGS="--sample rand --splat-res 518" ;;

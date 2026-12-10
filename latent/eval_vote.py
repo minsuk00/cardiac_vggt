@@ -144,13 +144,33 @@ def test(a, pred, cfg, dev):
                 arr = (np.clip(v, 0, None) * content).astype(np.float32).transpose(2, 1, 0) * roi
                 nib.save(nib.Nifti1Image(arr, g.affine), f"{efd}/{ds}__s{sidx:03d}__{arm}__t{t:02d}_0000.nii.gz")
 
+            ph = batch["phases"][0]
+            ph0 = ph.clone() if a.ref_clean else None
+            n_chk = 0
+
+            def clean_ref(t):
+                """--ref-clean (docs/143): frame t of the reference plane -> its unbreathed slice gt[t][ref] (the
+                target's clean volume at the reference plane). Returns the breathed original, to restore."""
+                nonlocal n_chk
+                orig = ph[t, ref].clone()
+                ph[t, ref] = torch.as_tensor(gt[t][ref], device=dev).to(ph.dtype)
+                assert torch.equal(ph[t, ref], torch.as_tensor(gt[t][ref], device=dev).to(ph.dtype))
+                if n_chk < 2:                         # full check: only (frame t, plane ref) differs from the bundle
+                    diff = (ph != ph0).flatten(2).any(-1).nonzero().tolist()
+                    assert diff == [[t, ref]] or (diff == [] and torch.equal(orig, ph[t, ref])), diff
+                    n_chk += 1
+                return orig
+
             gts = {}
             for t in range(T):
                 g = gts[t] = nib.load(f"{sd}/gt/gt_t{t:02d}.nii.gz")
                 nib.save(nib.Nifti1Image(np.asarray(g.dataobj, dtype=np.float32) * roi, g.affine),
                          f"{efd}/{ds}__s{sidx:03d}__gt__t{t:02d}_0000.nii.gz")
                 fr = win[12][:, 0].copy(); fr[ref] = t
-                save("frame", t, batch["phases"][0][torch.as_tensor(fr, device=dev), ar].float().cpu().numpy(), None, 0.0, g)
+                orig = clean_ref(t) if a.ref_clean else None
+                save("frame", t, ph[torch.as_tensor(fr, device=dev), ar].float().cpu().numpy(), None, 0.0, g)
+                if a.ref_clean:
+                    ph[t, ref] = orig
             warm = {}
             real_reset = torch._dynamo.reset    # run_vote resets dynamo after every K > 16 forward (a training-val
             torch._dynamo.reset = lambda: None  # memory guard): each of the 60 N=60 targets then recompiled
@@ -159,7 +179,10 @@ def test(a, pred, cfg, dev):
                     cand = win[n].copy()
                     cand[ref], ts = ref_window(t, n, F)
                     assert cand[ref, ts] == t
+                    orig = clean_ref(t) if a.ref_clean else None
                     images, z_idx, _, z_plane, frames = TT.inputs_from_batch(batch, cand, dev)
+                    if a.ref_clean:
+                        ph[t, ref] = orig
                     is_ref = torch.zeros(D * n, dtype=torch.bool, device=dev)
                     is_ref[ref * n + ts] = True
                     if t == 0:
@@ -168,7 +191,10 @@ def test(a, pred, cfg, dev):
             finally:
                 torch._dynamo.reset = real_reset
             real_reset(); gc.collect(); torch.cuda.empty_cache()
-        res = {"cohort": ds, "subject": subj, "source": man.get("source", ds), "sidx": sidx, "targets": list(range(T)),
+            if a.ref_clean:
+                assert torch.equal(ph, ph0), "ref-clean swap not restored"
+                del ph0
+        res = {"ref_clean": a.ref_clean,"cohort": ds, "subject": subj, "source": man.get("source", ds), "sidx": sidx, "targets": list(range(T)),
                "D": D, "sec_warm": warm, "per_target": rows,
                "mean": {arm: {k: float(np.mean(x)) for k, x in r.items()} for arm, r in rows.items()}}
         os.makedirs(os.path.dirname(op_), exist_ok=True)
@@ -189,7 +215,7 @@ def val(a, pred, cfg, dev):
         b = sub[vi]
         rec = {"vi": vi, "id": os.path.basename(os.path.dirname(ds.subjects[vi]))}
         for n in NS:
-            ep = TSP.episode(b, resp_cfg, np.random.default_rng(777 + vi), dev, F60, n, "seq")
+            ep = TSP.episode(b, resp_cfg, np.random.default_rng(777 + vi), dev, F60, n, "seq", ref_clean=a.ref_clean)
             if ep["heart"] is None or not ep["heart"].any():
                 break
             images, z_idx, is_ref, z_plane, frames = TSP.inputs(b, ep, dev)
@@ -239,13 +265,16 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshard", type=int, default=1)
     ap.add_argument("--max-targets", type=int, default=0, help="SMOKE only: first n targets (0 = all 60)")
+    ap.add_argument("--ref-clean", action="store_true",
+                    help="docs/143: the anchored reference frame unbreathed (test: gt[t][ref]; val: train_splat's)")
     a = ap.parse_args()
     if a.cmd == "finalize":
         return finalize(a)
     dev = torch.device("cuda:0")
     pred, cfg, kind, _, _ = load_model(a.ckpt, dev)
     os.makedirs(a.out, exist_ok=True)
-    json.dump({"ckpt": a.ckpt, "kind": kind}, open(os.path.join(a.out, f"model_{a.cmd}.json"), "w"))
+    json.dump({"ckpt": a.ckpt, "kind": kind, **({"ref_clean": True} if a.ref_clean else {})},
+              open(os.path.join(a.out, f"model_{a.cmd}.json"), "w"))
     (test if a.cmd == "test" else val)(a, pred, cfg, dev)
 
 

@@ -4,6 +4,7 @@ model = frozen R + the arm's checkpoint, run for --passes corrector passes. Only
   iter / zero : HeadCorrector from <run>/best.pt (args.json: beta), mode = the arm, --passes iterations
   ft60        : R's trunk + the fine-tuned head (<run>/best.pt), plain vote (--passes ignored)
   base        : R itself (the reference row)
+  t_<kind>_<arm>: in-trunk corrector (latent/trunk_corrector.py) from a latent/train_trunk_iter.py run
 ORACLE needs the GT volume and is val-diagnostic only (latent/train_iter.py val), so it is not an eval arm here.
 
     python -m latent.eval_iter test --run temp/owned1/iter/full_iter --passes 5 --out <dir>
@@ -19,6 +20,7 @@ import torch
 import latent.eval_vote as EV
 import latent.head_corrector as HC
 import latent.iter_corrector as IC
+import latent.trunk_corrector as TC
 from latent.splat_v0 import GRID, vote
 from latent.train_iter import BASE_R, load_base
 from vggt.utils.checkpoint_stage import stage_checkpoint_to_local
@@ -32,8 +34,25 @@ def load(run, passes, dev):
         args = json.load(open(os.path.join(run, "args.json")))
         arm = args["arm"]
         sd = torch.load(stage_checkpoint_to_local(os.path.join(run, "best.pt")), map_location=dev, weights_only=False)["model"]
-    assert arm in ("base", "iter", "zero", "ft60"), f"arm {arm} is not an eval arm"
+    trunk_arm = bool(run) and "lr_net" in args             # latent/train_trunk_iter.py run (docs/141 §6)
+    assert arm in ("base", "iter", "zero", "ft60") or (trunk_arm and arm in ("ft", "self")), f"arm {arm} is not an eval arm"
     corr = None
+    if trunk_arm:
+        TC.BETA = args.get("beta", TC.BETA)                # dres / dcres step size (docs/142 §15)
+        tc = TC.TrunkCorrector(trunk, head, trunk.gs * 14, kind=args["kind"]).to(dev).eval()
+        tc.load_state_dict(sd)
+
+        @torch.no_grad()
+        def pred_t(images, z_idx, is_ref, z_plane, frames):
+            D, K = frames.shape[:2]
+            zf = z_plane.repeat_interleave(K)
+            zs = float(1.0 / (z_plane[1] - z_plane[0]))
+            fr = frames.reshape(D * K, GRID, GRID)
+            _, d, c = TC.iterate(tc, trunk, head, images, z_idx, is_ref, zf, z_plane, K, fr, zs, passes, arm)
+            V, _, cov = vote(fr, zf, d, c, zs, D, chunk=IC.VOTE_CHUNK)
+            return V, cov
+
+        return pred_t, cfg, f"t_{args['kind']}_{arm}"
     if arm == "ft60":
         head.load_state_dict(sd)
     elif arm in ("iter", "zero"):
