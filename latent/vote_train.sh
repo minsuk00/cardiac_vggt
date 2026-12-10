@@ -43,6 +43,10 @@ case "$ARM" in
   RG)       FLAGS="--sample rand --gather-w 0.5" ;;
   # docs/143: R + a breathing-tracked (unbreathed) anchored reference frame, train + val; control = R_rerun
   Rclean)   FLAGS="--sample rand --ref-clean" ;;
+  # docs/145-146: R with the reference marker replaced by a target-phase query phi; control = R_rerun
+  Ptime2)   FLAGS="--sample rand --phase time2" ;;
+  Ptime3)   FLAGS="--sample rand --phase time3" ;;
+  Pvol)     FLAGS="--sample rand --phase vol" ;;
   R336)     FLAGS="--sample rand --img 336 --splat-res 336" ;;
   R518)     FLAGS="--sample rand --img 518 --splat-res 518 --max-frames 160" ;;
   R224s518) FLAGS="--sample rand --splat-res 518" ;;

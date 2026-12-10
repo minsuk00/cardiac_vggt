@@ -44,7 +44,28 @@ _dpt_mod.activate_head = _activate_raw
 
 class SplatTrunk(LatentTrunkG):
     """LatentTrunkG whose forward returns, per DPT depth, cat(frame-attn out, post-read) patch tokens
-    (D*K, P, 2048) -- the same 2048-d concat CardioStitch's aggregator hands its DPT head."""
+    (D*K, P, 2048) -- the same 2048-d concat CardioStitch's aggregator hands its DPT head.
+    Arm P (docs/145): add_phase() adds a zero-initialised linear map fourier(phi) -> camera-token width; set
+    self.phi (0-d tensor, the target-phase query) before forward and it is ADDED to every frame's camera token
+    (where z_embedder's output is added)."""
+
+    phi = None          # (no class-level phase_cond: it would shadow the registered submodule)
+
+    def add_phase(self, nf):
+        c = self.agg.camera_token.shape[-1]
+        with torch.random.fork_rng(devices=[]):         # default init draws RNG: keep the stream (= R's) untouched
+            self.phase_cond = nn.Linear(2 * nf, c)
+        nn.init.zeros_(self.phase_cond.weight)
+        nn.init.zeros_(self.phase_cond.bias)
+
+    def embed(self, images, z_idx, is_ref):
+        tokens, pos = super().embed(images, z_idx, is_ref)
+        if getattr(self, "phase_cond", None) is None:
+            return tokens, pos
+        from latent.phase_label import fourier
+        assert self.phi is not None, "arm P: set trunk.phi before forward"
+        e = self.phase_cond(fourier(self.phi.reshape(1), self.phase_cond.in_features // 2))  # (1, C)
+        return torch.cat([tokens[:, :1] + e[:, None].to(tokens.dtype), tokens[:, 1:]], 1), pos
 
     def forward(self, images, z_idx, is_ref, z_frame, z_plane, K):
         import math

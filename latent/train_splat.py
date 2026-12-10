@@ -39,6 +39,7 @@ import latent.train_trunk_seq as TS
 from latent import train as L
 import latent.train_trunk as TT
 import latent.train_trunk_g as G
+import latent.phase_label as PL
 from latent.splat_v0 import GRID, SplatTrunk, VoteHead, run_vote
 from latent.strat_val import stratified_indices
 from latent.train_trunk_g import CKPT_224
@@ -49,7 +50,7 @@ MM = torch.tensor(L.rv.MM_PER_NORM)                                             
 # args that define the arm / schedule: a resume with any of them changed is refused
 ARM_KEYS = ("steps", "lr", "lr_frame", "lr_head", "k_range", "sample", "conf", "rigid", "render", "no_delta",
             "conf_loss", "n_frames", "heart_w", "window", "seed", "gtae", "fixed_episode",
-            "img", "init", "splat_res", "ref_sample", "max_frames", "gather_w", "ref_clean")
+            "img", "init", "splat_res", "ref_sample", "max_frames", "gather_w", "ref_clean", "phase")
 
 
 def init_ckpt(img, init=""):
@@ -57,9 +58,11 @@ def init_ckpt(img, init=""):
     return init or (CKPT_224 if img == 224 else L.VGGT_CKPT)
 
 
-def build(dev, conf="learn", rigid=False, window=3, render="splat", delta=True, img=224, init="", splat_res=0):
+def build(dev, conf="learn", rigid=False, window=3, render="splat", delta=True, img=224, init="", splat_res=0,
+          phase="off"):
     """img = model input side (any multiple of 14). Sets latent.train_trunk_g.IMG, which inputs_from_batch
-    resamples the native slices to (one process = one resolution). splat_res 0 = native 256."""
+    resamples the native slices to (one process = one resolution). splat_res 0 = native 256.
+    phase != 'off' (arm P, docs/145): the trunk gets the zero-init phi conditioning (SplatTrunk.add_phase)."""
     assert img % 14 == 0, img
     ck = init_ckpt(img, init)
     vggt, cfg_m = L.load_model_from_run(os.path.join(L.ROOT, ck), device=dev)
@@ -67,7 +70,10 @@ def build(dev, conf="learn", rigid=False, window=3, render="splat", delta=True, 
         assert int(cfg_m["img_size"]) == img == 224, cfg_m["img_size"]
     G.IMG = img
     cfg, _ = read_run_config(os.path.join(L.ROOT, L.VGGT_CKPT))            # data: the 518 paper run's (as train_trunk_g)
-    trunk = SplatTrunk(vggt.aggregator, gs=img // 14, window=window).to(dev)
+    trunk = SplatTrunk(vggt.aggregator, gs=img // 14, window=window)
+    if phase != "off":
+        trunk.add_phase(PL.NF)
+    trunk = trunk.to(dev)
     head = VoteHead(vggt.point_head, conf=conf, rigid=rigid, render=render, delta=delta,
                     splat_res=splat_res or GRID).to(dev)
     trunk.agg.patch_embed.requires_grad_(False)
@@ -116,8 +122,16 @@ def gtae(ep):
     ep["tslot"] = 0
 
 
-def inputs(b, ep, dev):
-    return TS.build_inputs(b, ep, "rand", dev)                                    # anchor on the target frame only
+def inputs(b, ep, dev, phase="off"):
+    images, z_idx, is_ref, z_plane, frames = TS.build_inputs(b, ep, "rand", dev)  # anchor on the target frame only
+    if phase != "off":                                                             # arm P: no anchor anywhere
+        is_ref = torch.zeros_like(is_ref)
+    return images, z_idx, is_ref, z_plane, frames
+
+
+def episode_phi(b, ep, phase):
+    """Arm P: the target's phase label (latent/phase_label.py) from this subject's LV curve and ep['target']."""
+    return float(PL.phi(PL.lv_curve(b["seq_name"]), ep["target"], phase))
 
 
 def conf_loss(frames, aux, gt, gamma, alpha):
@@ -167,8 +181,11 @@ def logc_spread(logc, frames):
     return float(s[fov_mask(frames)[:, 0] > 0].mean())
 
 
-def forward(trunk, head, b, ep, dev, aux=False):
-    images, z_idx, is_ref, z_plane, frames = inputs(b, ep, dev)
+def forward(trunk, head, b, ep, dev, aux=False, phase="off", phi=None):
+    """phi: arm P's query (default: the episode's own target, episode_phi); ignored when phase == 'off'."""
+    images, z_idx, is_ref, z_plane, frames = inputs(b, ep, dev, phase)
+    if phase != "off":
+        trunk.phi = torch.tensor(episode_phi(b, ep, phase) if phi is None else phi, device=dev)
     out = run_vote(trunk, head, images, z_idx, is_ref, z_plane, frames, aux=aux)
     return out, frames
 
@@ -184,7 +201,7 @@ def evaluate(trunk, head, items, resp_cfg, dev, a, n=None):
             continue
         if a.gtae:
             gtae(ep)
-        (V, x), frames = forward(trunk, head, b, ep, dev, aux=True)
+        (V, x), frames = forward(trunk, head, b, ep, dev, aux=True, phase=a.phase)
         m = ep["heart"]
         one = frames[:, 0].clone()                    # no-fusion baseline: each window's first frame, reference
         one[ep["ref"]] = frames[ep["ref"], ep["tslot"]]   # plane = the target frame (as eval_vote's 'frame')
@@ -207,6 +224,8 @@ def param_groups(trunk, head, lr, lr_frame, lr_head):
     agg = trunk.agg
     frame = list(agg.frame_blocks.parameters()) + list(agg.z_embedder.parameters()) + [agg.camera_token, agg.register_token]
     mix = list(trunk.mix.parameters()) + [trunk.gate, trunk.lat0]
+    if getattr(trunk, "phase_cond", None) is not None:                            # arm P: new layer, at lr
+        mix += list(trunk.phase_cond.parameters())
     # V4's scalar neighbour bias learns at lr: at lr_head it could move only ~0.2 in 30k steps (prove-it)
     adj = [head.adj_bias] if hasattr(head, "adj_bias") else []
     hp = [p for p in head.parameters() if all(p is not q for q in adj)]
@@ -237,6 +256,9 @@ def main(argv=None):
     ap.add_argument("--gather-w", type=float, default=0.0, help="gather-placement auxiliary weight (paper recipe 0.5)")
     ap.add_argument("--ref-clean", action="store_true",
                     help="arm Rclean (docs/143): the anchored reference frame without breathing, train AND val")
+    ap.add_argument("--phase", choices=("off",) + PL.MODES, default="off",
+                    help="arm P (docs/145): no reference marker; the target phase phi is a query added to every "
+                         "frame's camera token. time2 / time3 / vol = the phi definition (latent/phase_label.py)")
     ap.add_argument("--val-every", type=int, default=2000)
     ap.add_argument("--eval-n", type=int, default=12)
     ap.add_argument("--eval-n2", type=int, default=60, help="second val N (logged, not used for best.pt); 0 = off")
@@ -257,7 +279,8 @@ def main(argv=None):
     last = os.path.join(a.out, "last.pt")
     dev = torch.device("cuda:0")
     torch.manual_seed(a.seed); random.seed(a.seed)
-    trunk, head, cfg = build(dev, a.conf, a.rigid, a.window, a.render, not a.no_delta, a.img, a.init, a.splat_res)
+    trunk, head, cfg = build(dev, a.conf, a.rigid, a.window, a.render, not a.no_delta, a.img, a.init, a.splat_res,
+                             a.phase)
     resp_cfg = dict(cfg["data"]["augmentation"]["respiratory"])
     vds = L.make_ds(cfg, "val")
     vsub = L.Subjects(vds, len(vds.subjects), seeded=True)
@@ -281,7 +304,8 @@ def main(argv=None):
     start, best = 0, -1e9
     if os.path.exists(last):
         ck = torch.load(last, map_location=dev, weights_only=False)
-        diff = {k: (ck["args"].get(k), v) for k, v in vars(a).items() if k in ARM_KEYS and ck["args"].get(k) != v}
+        old = {"phase": "off", **ck["args"]}                                       # ckpts from before arm P
+        diff = {k: (old.get(k), v) for k, v in vars(a).items() if k in ARM_KEYS and old.get(k) != v}
         if diff:
             raise SystemExit(f"resume config differs from {last}: {diff}")
         TT.load_trainable(trunk, head, ck["model"])
@@ -326,7 +350,7 @@ def main(argv=None):
         ep = episode(b, resp_cfg, ep_rng, dev, a.n_frames, k, a.sample, a.ref_sample, a.ref_clean)
         if a.gtae:
             gtae(ep)
-        (V, aux), frames = forward(trunk, head, b, ep, dev, aux=True)
+        (V, aux), frames = forward(trunk, head, b, ep, dev, aux=True, phase=a.phase)
         loss, parts = L.loss_fn(V, ep, a.heart_w)
         if cl:
             lc = conf_loss(frames, aux, ep["gt"], *cl)

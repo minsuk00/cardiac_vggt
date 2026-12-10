@@ -286,6 +286,9 @@ judge → T.
   Amplitude-only binning fails on plateaus/hysteresis (4D-CT; VERIFIED abstracts). V also makes the VTC
   degenerate (predicted LV linear in φ by construction) and needs each GT phase segmented to form its query.
 - Decision: main = T+D50 (ED 0, ES 0.5, LV 50 % refill 0.784, linear in time between). Ablation/fallback = T.
+  Implemented with the D50 anchor at 0.75 instead of 0.784 (user decision 2026-12-10): a common monotone
+  relabel of every subject, so which states share a label — the alignment and the ambiguity — is unchanged.
+  The user also asked to train V (P_vol) as an arm alongside T (P_time2) and T+D50 (P_time3); see docs/146.
   V and H rejected (within-subject collapse, circular VTC). Open hardening: sub-frame ED/ES (parabolic argmin) to
   reduce near-tie flips — untested.
 
