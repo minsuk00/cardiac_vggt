@@ -43,6 +43,14 @@ def lv_curve(seq_name):
     return _TAB[rel_path(seq_name)]
 
 
+def lv_curve_rel(rel_path_):
+    """Manifest rel_path (e.g. 'ACDC_sax/ACDC_patient102', as in eval bundles) -> LV curve."""
+    global _TAB
+    if _TAB is None:
+        _TAB = load_table()
+    return _TAB[rel_path_.replace("/", "_")]
+
+
 def _interp(f, p):
     """Cyclic linear interpolation of the 12-phase curve f at fractional positions p (render_phase's blend)."""
     p = np.asarray(p, dtype=np.float64) % T

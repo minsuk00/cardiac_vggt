@@ -30,7 +30,7 @@ PY=/home/minsukc/micromamba/envs/svr/bin/python
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True PYTHONPATH=.
 I=$SLURM_ARRAY_TASK_ID
 echo "[sbatch] $(hostname) CKPT=$CKPT OUT=$OUT task=$I"
-$PY -u -m latent.eval_vote_full test --ckpt "$CKPT" --out "$OUT" --task $I
+$PY -u -m latent.eval_vote_full test --ckpt "$CKPT" --out "$OUT" --task $I --ns "${NS:-1,6,12,24,60}"
 $PY -u -m latent.eval_vote_full manifest --out "$OUT" --task $I
 TD="$OUT/tasks/$($PY -c "from latent.eval_vote_full import task_of; c, k = task_of($I, 3); print(f'{c}_p{k}')")"
 bash evaluation/src/engine/run_seg.sh "$TD/ef_in" "$TD/ef_seg"

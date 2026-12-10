@@ -34,12 +34,14 @@ import latent.train_trunk as TT
 from latent.ef_eval_seq import ref_window
 from latent.eval_af60_rand import P, rv
 from latent.eval_vote import load_model, metrics, timed, warm_time
+import latent.phase_label as PL
 
 F60 = 60
 SOURCES = ("acdc", "cmrx2023", "cmrx2024", "cmrx2025", "mnms")
 COHORTS = [f"{s}_{r}" for s in SOURCES for r in ("af60", "hrv60")]
 N_SUBJ = {"acdc": 21, "cmrx2023": 26, "cmrx2024": 38, "cmrx2025": 46, "mnms": 49}
 DEF_ROOT = os.path.join(L.ROOT, "temp", "owned1", "eval60_full")
+N_SWEEP = 24                                                      # arm P's deployable phi sweep (docs/145 §5)
 
 
 def task_of(i, nparts):
@@ -56,7 +58,10 @@ def nested(c, n, F=F60):
 
 
 @torch.no_grad()
-def test(a, pred, cfg, dev):
+def test(a, pred, cfg, dev, trunk=None, phase="off"):
+    """phase != 'off' (arm P, docs/146): no frame is marked; target t is queried with trunk.phi =
+    phi(ref_pos[t]) from the subject's LV curve (a GT-TIMING query); plus the deployable sweep: arm 'q60' = the
+    N=60 input queried at phi = k/N_SWEEP, k < N_SWEEP (no GT timing; saved for EF only, not scored vs a GT)."""
     cohort, k = task_of(a.task, a.nparts)
     allsub = subjects(a.root, cohort)
     assert a.max_targets or len(allsub) == N_SUBJ[cohort.split("_")[0]], (cohort, len(allsub))   # smoke: any root
@@ -107,6 +112,9 @@ def test(a, pred, cfg, dev):
                 fr = win[1][:, 0].copy(); fr[ref] = t
                 save("frame", t, batch["phases"][0][torch.as_tensor(fr, device=dev), ar].float().cpu().numpy(), None, 0.0, g)
             warm = {}
+            if phase != "off":
+                lv = PL.lv_curve_rel(man["rel_path"])
+                phis = [float(PL.phi(lv, man["rhythm"]["ref_pos"][t], phase)) for t in range(T)]
             real_reset = torch._dynamo.reset    # as eval_vote.test: no per-forward dynamo reset (recompiles),
             torch._dynamo.reset = lambda: None  # one reset per subject
             try:
@@ -116,15 +124,30 @@ def test(a, pred, cfg, dev):
                     assert cand[ref, ts] == t
                     images, z_idx, _, z_plane, frames = TT.inputs_from_batch(batch, cand, dev)
                     is_ref = torch.zeros(D * n, dtype=torch.bool, device=dev)
-                    is_ref[ref * n + ts] = True
+                    if phase == "off":
+                        is_ref[ref * n + ts] = True
+                    else:
+                        trunk.phi = torch.tensor(phis[t], device=dev)
                     if t == 0:
                         warm[f"m{n}"] = warm_time(pred, images, z_idx, is_ref, z_plane, frames)
                     save(f"m{n}", t, *timed(pred, images, z_idx, is_ref, z_plane, frames), gts[t])
+                if phase != "off":                                   # deployable sweep at the full N=60 input
+                    cand = nested(centre, F, F)                      # every plane: all 60 frames
+                    assert (cand == np.arange(F)).all()
+                    images, z_idx, _, z_plane, frames = TT.inputs_from_batch(batch, cand, dev)
+                    is_ref = torch.zeros(D * F, dtype=torch.bool, device=dev)
+                    for q in range(N_SWEEP):
+                        trunk.phi = torch.tensor(q / N_SWEEP, device=dev)
+                        v, _, _ = timed(pred, images, z_idx, is_ref, z_plane, frames)
+                        arr = (np.clip(v, 0, None) * content).astype(np.float32).transpose(2, 1, 0) * roi
+                        nib.save(nib.Nifti1Image(arr, gts[0].affine), f"{efd}/{cohort}__s{sidx:03d}__q60__t{q:02d}_0000.nii.gz")
             finally:
                 torch._dynamo.reset = real_reset
             real_reset(); gc.collect(); torch.cuda.empty_cache()
         res = {"cohort": cohort, "subject": subj, "source": man.get("source", cohort.split("_")[0]), "sidx": sidx,
                "targets": list(range(T)), "D": D, "ns": NS, "centre": centre.tolist(), "sec_warm": warm, "per_target": rows,
+               "phase": phase, "phi_targets": phis if phase != "off" else None,
+               "n_sweep": N_SWEEP if phase != "off" else 0,
                "mean": {arm: {key: float(np.mean(x)) for key, x in r.items()} for arm, r in rows.items()}}
         os.makedirs(os.path.dirname(op_), exist_ok=True)
         json.dump(res, open(op_, "w"), indent=1)
@@ -214,10 +237,11 @@ def main():
     if a.cmd != "test":
         return manifest(a) if a.cmd == "manifest" else merge(a)
     dev = torch.device("cuda:0")
-    pred, cfg, kind, _, _ = load_model(a.ckpt, dev)
+    pred, cfg, kind, trunk, _ = load_model(a.ckpt, dev)
+    phase = json.load(open(os.path.join(os.path.dirname(a.ckpt), "args.json"))).get("phase", "off")
     os.makedirs(a.out, exist_ok=True)
-    json.dump({"ckpt": a.ckpt, "kind": kind, "ns": a.ns}, open(os.path.join(a.out, "model.json"), "w"))
-    test(a, pred, cfg, dev)
+    json.dump({"ckpt": a.ckpt, "kind": kind, "ns": a.ns, "phase": phase}, open(os.path.join(a.out, "model.json"), "w"))
+    test(a, pred, cfg, dev, trunk, phase)
 
 
 if __name__ == "__main__":

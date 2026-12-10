@@ -51,7 +51,7 @@ def load_model(ckpt, dev):
     if "conf" in args:                                                              # train_splat arm
         trunk, head, cfg = TSP.build(dev, args["conf"], args.get("rigid", False), args["window"], args.get("render", "splat"),
                                      not args.get("no_delta", False), args.get("img", 224), args.get("init", ""),
-                                     args.get("splat_res", 0))
+                                     args.get("splat_res", 0), args.get("phase", "off"))
         TT.load_trainable(trunk, head, sd)
         trunk.eval(); head.eval()
 
