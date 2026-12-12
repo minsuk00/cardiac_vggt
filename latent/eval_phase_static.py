@@ -1,20 +1,20 @@
 #!/usr/bin/env python
 """docs/146 counterfactual for arm P: does the swept EF follow the INPUT motion or the phi label?
 
-Per test subject (bundles as latent/eval_vote_full.py), arm P swept over phi = q/24 (q < 24), no frame marked:
-  q12d  dynamic: every plane its nested 12-frame window (eval_vote_full's win[12]; the motion is in the input).
-                 NOT m12's input: m12 re-centres the reference plane's window on each target; q12d keeps it fixed
-                 like the q60 sweep, so compare q12d with q60, never with m12
-  q12s  static:  every plane ONE frame (the window centre) repeated 12 times (no motion in the input)
-  x12   swap:    the PARTNER subject's inputs (its own nested 12-frame windows), queried at THIS subject's 60
-                 matched phi(ref_pos[t]); partner = same cohort, opposite end of the LV-table EF ranking
-If EF follows the inputs, q12s's LV curve is flat (EF ~ 0) while q12d's tracks the GT, and x12's EF tracks the
-partner's EF, not this subject's; an EF near this subject's GT for q12s/x12 means phi alone drives the motion.
-x12 volumes are in the partner's geometry (its D, affine, masks). NIfTIs -> <out>/tasks/<cohort>_p<k>/static_in (+ a dump-id manifest so
+Per test subject (bundles as latent/eval_vote_full.py), arm P with no frame marked, at the deployed N = 60 (all
+frames of every plane; user decision 2026-12-11 — the earlier 12-frame version lives in static_in/static_seg):
+  q60s  static:  every plane ONE frame (its eval_vote_full centre) repeated 60 times (no motion in the input),
+                 swept over phi = q/24 (q < 24); its dynamic twin is eval_vote_full's q60 (same 60-frame input
+                 path with the real frames), so no dynamic arm is re-run here
+  x60   swap:    the PARTNER subject's 60-frame inputs, queried at THIS subject's 60 matched phi(ref_pos[t]);
+                 partner = same cohort, opposite end of the LV-table EF ranking
+If EF follows the inputs, q60s's LV curve is flat (EF ~ 0) while q60's tracks the GT, and x60's EF tracks the
+partner's EF, not this subject's; an EF near this subject's GT for q60s/x60 means phi alone drives the motion.
+x60 volumes are in the partner's geometry (its D, affine, masks). NIfTIs -> <out>/tasks/<cohort>_p<k>/cf60_in (+ a dump-id manifest so
 evaluation/src/engine/run_seg.sh accepts the dir); LV curves are read in latent/scripts/phase_compare.py.
 
     python -m latent.eval_phase_static --ckpt <P best.pt> --out <dir> --task <i>
-    bash evaluation/src/engine/run_seg.sh <task>/static_in <task>/static_seg
+    bash evaluation/src/engine/run_seg.sh <task>/cf60_in <task>/cf60_seg
 """
 import argparse
 import json
@@ -32,7 +32,7 @@ from latent.eval_af60_rand import P, rv
 from latent.eval_vote import load_model
 from latent.eval_vote_full import COHORTS, DEF_ROOT, F60, N_SWEEP, nested, subjects, task_of
 
-K = 12
+K = F60
 
 
 def dump_atomic(obj, path):
@@ -75,11 +75,11 @@ def run(a, pred, cfg, dev, trunk, phase):
     cohort, k = task_of(a.task, a.nparts)
     allsub = subjects(a.root, cohort)
     td = os.path.join(a.out, "tasks", f"{cohort}_p{k}")
-    sd_in = os.path.join(td, "static_in"); os.makedirs(sd_in, exist_ok=True)
+    sd_in = os.path.join(td, "cf60_in"); os.makedirs(sd_in, exist_ok=True)
     mp = os.path.join(sd_in, "ef_manifest.json")
     if not os.path.exists(mp):
         json.dump({"meta": {"method": "eval_phase_static", "dump_id": uuid.uuid4().hex}, "subjects": []}, open(mp, "w"))
-    done = os.path.join(td, "static_done.json")
+    done = os.path.join(td, "cf60_done.json")
     fin = json.load(open(done)) if os.path.exists(done) else []
     for subj in allsub[k::a.nparts]:
         if subj in fin:
@@ -91,11 +91,10 @@ def run(a, pred, cfg, dev, trunk, phase):
             lv = PL.lv_curve_rel(me["man"]["rel_path"])
             my_phis = [float(PL.phi(lv, p, phase)) for p in me["man"]["rhythm"]["ref_pos"][:F60]]
             sweep = [q / N_SWEEP for q in range(N_SWEEP)]
-            arms = [("q12d", me, nested(me["centre"], K, F60), sweep),
-                    ("q12s", me, np.repeat(me["centre"][:, None], K, 1), sweep)]
+            arms = [("q60s", me, np.repeat(me["centre"][:, None], K, 1), sweep)]
             if pa is not None:
                 other = load_subject(a, cfg, dev, cohort, pa, tmp)
-                arms.append(("x12", other, nested(other["centre"], K, F60), my_phis))
+                arms.append(("x60", other, nested(other["centre"], K, F60), my_phis))
             for arm, src, cand, phis in arms:
                 images, z_idx, _, z_plane, frames = TT.inputs_from_batch(src["batch"], cand, dev)
                 is_ref = torch.zeros(src["D"] * K, dtype=torch.bool, device=dev)
@@ -105,7 +104,7 @@ def run(a, pred, cfg, dev, trunk, phase):
                     arr = (np.clip(v, 0, None) * src["content"]).astype(np.float32).transpose(2, 1, 0) * src["roi"]
                     nib.save(nib.Nifti1Image(arr, src["g0"].affine),
                              f"{sd_in}/{cohort}__s{sidx:03d}__{arm}__t{q:02d}_0000.nii.gz")
-        pj = os.path.join(td, "static_partners.json")
+        pj = os.path.join(td, "cf60_partners.json")
         pmap = json.load(open(pj)) if os.path.exists(pj) else {}
         pmap[subj] = pa
         dump_atomic(pmap, pj)

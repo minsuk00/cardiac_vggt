@@ -1,6 +1,6 @@
 """docs/146: arm P (target-phase query) vs R on the full test split (latent/eval_vote_full.py outputs).
 
-Stage `motion` (CPU, cached): per (task, subject, arm in m12/m60) the motion PSNR of every target from the saved
+Stage `motion` (CPU, cached): per (task, subject, arm in ARMS) the motion PSNR of every target from the saved
 NIfTIs (<task>/ef_in, or <task>/ef_nifti.tar when archived): mask = GT swing (max - min over the 60 targets) > 0.05
 (training.metrics.MOTION_MASK_TAU) inside the heart ROI the NIfTIs were cut to; PSNR = 10 log10(1 / MSE) as
 eval_vote.metrics. Stage `compare`: per subject (af60/hrv60 averaged, as refclean_gate) for each arm vs the
@@ -38,7 +38,7 @@ import latent.phase_label as PL  # noqa: E402
 from latent import train as L  # noqa: E402
 
 RH = ("af60", "hrv60")
-ARMS = ("m60", "m12")
+ARMS = ("m60",)            # N = 60 only (user decision 2026-12-11: all frames per slice; P evals re-run NS=60)
 TAU = 0.05
 BUNDLES = os.path.join(L.ROOT, "temp", "owned1", "eval60_full")
 PARTS = (("ED", lambda p: (p < 0.05) | (p >= 0.95)), ("systole", lambda p: (p >= 0.05) & (p < 0.45)),
@@ -180,12 +180,11 @@ def load_arm(name, d, cache):
                 rec[arm]["mpsnr"] = float(rec[arm]["mpsnr_t"].mean())
             if t.get("n_sweep"):
                 rec["q60"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], t["n_sweep"]))
-                if os.path.isdir(os.path.join(td, "static_seg")):          # counterfactual (eval_phase_static)
-                    for arm in ("q12d", "q12s"):
-                        rec[arm] = sweep_rec(sweep_curve(td, cohort, t["sidx"], t["n_sweep"], arm, "static_seg"))
-                    pa = json.load(open(os.path.join(td, "static_partners.json"))).get(s)
-                    if pa is not None:                       # x12: partner's inputs, this subject's 60 matched phi
-                        rec["x12"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], len(t["targets"]), "x12", "static_seg"))
+                if os.path.isdir(os.path.join(td, "cf60_seg")):            # counterfactual (eval_phase_static)
+                    rec["q60s"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], t["n_sweep"], "q60s", "cf60_seg"))
+                    pa = json.load(open(os.path.join(td, "cf60_partners.json"))).get(s)
+                    if pa is not None:                       # x60: partner's inputs, this subject's 60 matched phi
+                        rec["x60"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], len(t["targets"]), "x60", "cf60_seg"))
                         rec["partner"] = pa
             out[(s, rh)] = rec
     return out
@@ -304,15 +303,15 @@ def rule(p_matched, p_sweep, s_ctrl, s_arm, n_subj, has_sweep):
 
 def counterfactual(c):
     """Does P's EF follow the inputs or phi? (latent/eval_phase_static.py; unit = (subject, rhythm) record.)
-    x12: EF from the partner's inputs at this subject's phi -> compared with the partner's and this subject's GT EF.
-    q12s (no motion in the inputs) vs q12d (normal inputs): swept EF."""
+    x60: EF from the partner's 60-frame inputs at this subject's phi -> compared with the partner's and this
+    subject's GT EF. q60s (no motion in the inputs) vs q60 (the real inputs, eval_vote_full's sweep): swept EF."""
     out = {}
-    xs = [(r["x12"]["ef"], r["ef_gt"], c[(r["partner"], rh)]["ef_gt"]) for (s, rh), r in sorted(c.items())
-          if r.get("x12") is not None and (r["partner"], rh) in c]
+    xs = [(r["x60"]["ef"], r["ef_gt"], c[(r["partner"], rh)]["ef_gt"]) for (s, rh), r in sorted(c.items())
+          if r.get("x60") is not None and (r["partner"], rh) in c]
     if xs:
         ef_all, own_all, par_all = np.array(xs).T
         # mirrored-rank partners in mid-ranks often sit within a few EF points -> also the pairs > 10 pp apart
-        for key, m in (("x12", np.ones(len(ef_all), bool)), ("x12_gap10", np.abs(own_all - par_all) > 10)):
+        for key, m in (("x60", np.ones(len(ef_all), bool)), ("x60_gap10", np.abs(own_all - par_all) > 10)):
             ef, own, par = ef_all[m], own_all[m], par_all[m]
             if len(ef) < 4:
                 continue
@@ -322,13 +321,14 @@ def counterfactual(c):
                             frac_closer_partner=float((np.abs(ef - par) < np.abs(ef - own)).mean()),
                             slope_on_partner_and_own=np.linalg.lstsq(np.c_[par, own, np.ones_like(par)], ef,
                                                                      rcond=None)[0][:2].tolist())
-    for arm in ("q12d", "q12s"):
-        v = [(r[arm]["ef"], r["ef_gt"]) for r in c.values() if r.get(arm) is not None]
+    for arm in ("q60", "q60s"):
+        # q60 restricted to the records that have q60s, so the two rows describe the same records
+        v = [(r[arm]["ef"], r["ef_gt"]) for r in c.values() if r.get(arm) is not None and "q60s" in r]
         if v:
             ef, gt = np.array(v).T
             out[arm] = dict(n=len(ef), ef_mean=float(ef.mean()), ef_gt_mean=float(gt.mean()),
                             r_gt=float(np.corrcoef(ef, gt)[0, 1]), mae=float(np.abs(ef - gt).mean()))
-    n_none = {arm: sum(1 for r in c.values() if arm in r and r[arm] is None) for arm in ("q12d", "q12s", "x12")}
+    n_none = {arm: sum(1 for r in c.values() if arm in r and r[arm] is None) for arm in ("q60s", "x60")}
     if out:
         out["n_unscorable"] = n_none
     return out
@@ -353,7 +353,7 @@ def compare(a):
     res = {"arms": a.arms, "control": a.control, "n_subjects": len(subs_all), "flagged": sorted(flagged),
            "ef_tertiles": terc.tolist(), "summary": {}, "paired": {}, "parts": {}, "rule": {}}
     for n, c in cells.items():
-        res["summary"][n] = {arm: summary(c, arm, subs_all) for arm in ARMS + ("q60", "q12d", "q12s")
+        res["summary"][n] = {arm: summary(c, arm, subs_all) for arm in ARMS + ("q60", "q60s")
                              if any(r.get(arm) is not None for r in c.values())}
     for n, c in cells.items():
         if n == a.control:
