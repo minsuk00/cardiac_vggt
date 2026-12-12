@@ -1,5 +1,5 @@
 #!/bin/bash
-# docs/146 counterfactual (latent/eval_phase_static.py) for one arm-P checkpoint, N = 60: per task, the static-input
+# docs/148 counterfactual (latent/eval_phase_static.py) for one arm-P checkpoint, N = 60: per task, the static-input
 # phi sweep (q60s) and the input swap (x60), then nnU-Net LV seg (evaluation/src/engine/run_seg.sh, untouched) into
 # <task>/cf60_seg. Same 30-task array as latent/vote_eval_full.sh. Resumable.
 #   unset ${!SLURM_@}; CKPT=temp/owned1/vote/Ptime3_s30000/best.pt OUT=temp/owned1/vote_full/Ptime3 \

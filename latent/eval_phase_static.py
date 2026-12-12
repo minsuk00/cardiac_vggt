@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""docs/146 counterfactual for arm P: does the swept EF follow the INPUT motion or the phi label?
+"""docs/148 counterfactual for arm P: does the swept EF follow the INPUT motion or the phi label?
 
 Per test subject (bundles as latent/eval_vote_full.py), arm P with no frame marked, at the deployed N = 60 (all
 frames of every plane; user decision 2026-12-11 — the earlier 12-frame version lives in static_in/static_seg):

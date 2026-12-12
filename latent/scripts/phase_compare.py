@@ -1,4 +1,4 @@
-"""docs/146: arm P (target-phase query) vs R on the full test split (latent/eval_vote_full.py outputs).
+"""docs/148: arm P (target-phase query) vs R on the full test split (latent/eval_vote_full.py outputs).
 
 Stage `motion` (CPU, cached): per (task, subject, arm in ARMS) the motion PSNR of every target from the saved
 NIfTIs (<task>/ef_in, or <task>/ef_nifti.tar when archived): mask = GT swing (max - min over the 60 targets) > 0.05

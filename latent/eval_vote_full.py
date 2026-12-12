@@ -59,7 +59,7 @@ def nested(c, n, F=F60):
 
 @torch.no_grad()
 def test(a, pred, cfg, dev, trunk=None, phase="off"):
-    """phase != 'off' (arm P, docs/146): no frame is marked; target t is queried with trunk.phi =
+    """phase != 'off' (arm P, docs/148): no frame is marked; target t is queried with trunk.phi =
     phi(ref_pos[t]) from the subject's LV curve (a GT-TIMING query); plus the deployable sweep: arm 'q60' = the
     N=60 input queried at phi = k/N_SWEEP, k < N_SWEEP (no GT timing; saved for EF only, not scored vs a GT)."""
     cohort, k = task_of(a.task, a.nparts)
