@@ -3,10 +3,15 @@
 > **TL;DR & takeaway** — Full test, 180 subjects × 2 rhythms, N = 60, Task114 seg. P is compared with R_rerun;
 > R_seed1 gives the noise floor.
 >
-> - **Verdict by the pre-registered rule: P does NOT replace R.** All three P arms fail item 2, EF bias and EF
->   slope.
+> - **Decision (user, 2026-12-13): adopt Pvol over R, accepting the loss of real-time VTC / per-beat output.**
+>   That loss is docs/145 §6 item 6.
+> - **The pre-registered rule as written fails all three P arms** on item 2, EF bias and EF slope.
 > - **The bias failure is R seed noise, not P.** R_seed1 fails the same test against R_rerun (|bias| +1.1–1.2 pp),
 >   and against R_seed1 every P arm has |bias| within ±0.25 pp.
+> - **R_rerun's near-zero EF bias is two errors cancelling.**
+>   - R_rerun over-reads EDV by +4.1 ml. Pvol over-reads it by +0.5 ml, R_seed1 by −0.1 ml.
+>   - All models over-read ESV by about +2.3–2.5 ml.
+>   - R_rerun's EDV overshoot offsets the ESV error, the same effect as docs/143.
 > - **The slope failure is real only for Ptime2.** Ptime2's slope is 0.05–0.085 below both R seeds. Ptime3 and
 >   Pvol are 0.05–0.06 below R_rerun but only 0.02–0.03 below R_seed1 (CI includes 0). The two R seeds differ
 >   by 0.035, so one P seed cannot settle it.
@@ -14,15 +19,23 @@
 >   better in the bottom tertile.
 > - **Everything else favours P.**
 >   - Heart PSNR: Ptime3 +0.44 dB, Pvol +0.58 dB (R's seed floor is +0.22).
->   - VTC NMAE: Ptime3 −1.1 pp, Pvol −1.6 pp.
+>   - VTC NMAE (matched only; it needs GT timing, see below): Ptime3 −1.1 pp, Pvol −1.6 pp.
 >   - |EDV| error: about −1.9 ml.
 >   - |ΔEF|: +0.1–0.2 pp, not significant.
 >   - The deployable 24-φ sweep EF matches the GT-timing EF to within 0.01 pp.
 >   - Holes: unchanged.
 > - **Counterfactual (Pvol, 6 of 10 tasks):** EF follows the inputs. With a partner's inputs, EF tracks the
 >   partner's GT (r 0.95), not its own (r −0.17). Static inputs collapse EF to 42 %.
-> - **Cleanest candidate is Ptime3.** Pvol's matched query is the GT volume fraction (a leak). Next step if
->   wanted: a second Ptime3 seed to settle the slope.
+> - **Why Pvol.**
+>   - It is the best P arm: PSNR +0.58 dB, |EDV| −1.9 ml, and sweep-EF slope closest to R (−0.02 vs R_seed1,
+>     n.s.).
+>   - Deployed P only sweeps φ ∈ [0, 1), so no P arm has a real time axis.
+>     - The matched VTC/NMAE uses GT timing, which is unavailable in deployment.
+>     - Pvol's sweep curve shape is fixed by definition, so EF is all it gives.
+>     - Ptime3's sweep gives only a landmark-warped curve.
+>   - With VTC given up, Pvol wins over Ptime3.
+> - **Open:** whether P's slightly low EF slope (it under-reads high EF) is real. A second Pvol seed would
+>   settle it. That is optional, because the PSNR and EDV gains are well outside the seed floor.
 
 Status: final for the main eval. The counterfactual has 6 of 10 Pvol tasks scored (cmrx2025 and mnms were still
 running on 2026-12-13); §7d will be updated when they finish.
@@ -248,13 +261,35 @@ The rule failure needs two qualifications:
    - INFERENCE: Ptime3 and Pvol sit at or just below the low end of R's seed range. One P seed cannot say
      whether the gap is real.
 
-Recommendation, which is the user's decision:
-- Keep R as the default for now.
-- Ptime3 is the candidate. It has no label leak (Pvol's matched query is the GT volume fraction), gains
-  +0.44 dB PSNR and −1.1 pp NMAE, and its deployable sweep needs no GT timing.
-- To settle item 2, train a second Ptime3 seed. Judge the slope against the R seed range (mean of R_rerun and
-  R_seed1), not against one R seed.
-- Items 5 (MIITT) and 6 (losing per-beat output) are still open.
+EDV / ESV (MEASURED, m60, pooled; Pvol − R_rerun paired):
+
+| arm | EDV bias | \|EDV\| | ESV bias | \|ESV\| | EF bias |
+|---|---|---|---|---|---|
+| R_rerun | +4.14 | 8.24 | +2.33 | 3.36 | −0.17 |
+| R_seed1 | −0.11 | 7.21 | +2.30 | 3.21 | −1.41 |
+| Pvol (m60) | +0.51 | 6.33 | +2.48 | 3.04 | −1.56 |
+| Pvol (sweep) | +0.58 | 6.28 | +2.52 | 3.06 | −1.57 |
+
+Paired Pvol − R_rerun:
+- EDV bias −3.64 [−4.62, −2.65].
+- ESV bias +0.15 [−0.72, +0.85].
+
+R_rerun's near-zero EF bias comes from its EDV overshoot offsetting the ESV over-read that every model shares.
+Pvol's −1.6 pp EF bias is that shared ESV error left uncancelled. It is not a P deficit.
+
+**Decision (user, 2026-12-13): Pvol replaces R.**
+- Item 6 is accepted. Deployed P sweeps φ ∈ [0, 1) and has no real time axis, so real-time VTC and per-beat
+  output are given up.
+- The matched VTC/NMAE numbers above need GT timing (the 60 GT targets mapped to φ through the subject's own LV
+  curve). They are not a deployable metric for any P arm.
+- Pvol's sweep curve shape is fixed by its φ definition, so EF is all it gives. Ptime3's sweep gives only a
+  landmark-warped curve.
+- With VTC given up, the arm with the best images, EDV and EF slope wins, and that is Pvol.
+
+Open:
+- A second Pvol seed would settle the remaining EF-slope question (−0.02 vs R_seed1, −0.05 vs R_rerun). Judge
+  it against the R seed range, not a single R seed. It is optional, not run.
+- Item 5 (MIITT) is not tested.
 
 ## 9. Caveats
 - The matched query uses GT timing (and, for Pvol, the GT volume fraction).
@@ -265,4 +300,5 @@ Recommendation, which is the user's decision:
 - The segmenter is Task114 only.
 - One training seed per P arm, and two R seeds that disagree on EF bias and slope by about the rule's margin.
 - The counterfactual is partial (6/10 Pvol tasks) and runs on Pvol only.
-- The Pvol matched PSNR and NMAE gains may be inflated by the volume-fraction leak. Ptime3's gains are not.
+- Matched NMAE for Pvol is partly given by its φ, which is the GT volume fraction. Every arm's matched query
+  uses GT information (R gets the real target frame), so PSNR comparisons are like for like.
