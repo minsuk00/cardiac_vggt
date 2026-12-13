@@ -323,7 +323,7 @@ def counterfactual(c):
                                                                      rcond=None)[0][:2].tolist())
     for arm in ("q60", "q60s"):
         # q60 restricted to the records that have q60s, so the two rows describe the same records
-        v = [(r[arm]["ef"], r["ef_gt"]) for r in c.values() if r.get(arm) is not None and "q60s" in r]
+        v = [(r[arm]["ef"], r["ef_gt"]) for r in c.values() if r.get(arm) is not None and r.get("q60s") is not None]
         if v:
             ef, gt = np.array(v).T
             out[arm] = dict(n=len(ef), ef_mean=float(ef.mean()), ef_gt_mean=float(gt.mean()),

@@ -1,10 +1,31 @@
 # 148 — Target-phase query (arm P) vs reference frame (arm R): training and full-test result
 
-> **TL;DR & takeaway** — DRAFT, results pending (evals running 2026-12-12). Fill in from
-> `temp/p146/phase_cmp/final.json`.
+> **TL;DR & takeaway** — Full test, 180 subjects × 2 rhythms, N = 60, Task114 seg. P is compared with R_rerun;
+> R_seed1 gives the noise floor.
+>
+> - **Verdict by the pre-registered rule: P does NOT replace R.** All three P arms fail item 2, EF bias and EF
+>   slope.
+> - **The bias failure is R seed noise, not P.** R_seed1 fails the same test against R_rerun (|bias| +1.1–1.2 pp),
+>   and against R_seed1 every P arm has |bias| within ±0.25 pp.
+> - **The slope failure is real only for Ptime2.** Ptime2's slope is 0.05–0.085 below both R seeds. Ptime3 and
+>   Pvol are 0.05–0.06 below R_rerun but only 0.02–0.03 below R_seed1 (CI includes 0). The two R seeds differ
+>   by 0.035, so one P seed cannot settle it.
+> - **The pattern behind the slope gap:** P under-reads high EF (|ΔEF| +0.6 pp in the top EF tertile) and is
+>   better in the bottom tertile.
+> - **Everything else favours P.**
+>   - Heart PSNR: Ptime3 +0.44 dB, Pvol +0.58 dB (R's seed floor is +0.22).
+>   - VTC NMAE: Ptime3 −1.1 pp, Pvol −1.6 pp.
+>   - |EDV| error: about −1.9 ml.
+>   - |ΔEF|: +0.1–0.2 pp, not significant.
+>   - The deployable 24-φ sweep EF matches the GT-timing EF to within 0.01 pp.
+>   - Holes: unchanged.
+> - **Counterfactual (Pvol, 6 of 10 tasks):** EF follows the inputs. With a partner's inputs, EF tracks the
+>   partner's GT (r 0.95), not its own (r −0.17). Static inputs collapse EF to 42 %.
+> - **Cleanest candidate is Ptime3.** Pvol's matched query is the GT volume fraction (a leak). Next step if
+>   wanted: a second Ptime3 seed to settle the slope.
 
-Status: DRAFT. Every number below is a placeholder until the full N = 60 evals finish. The interim look
-(2026-12-11, finished tasks only, mostly ACDC) is in §6 and is not the result.
+Status: final for the main eval. The counterfactual has 6 of 10 Pvol tasks scored (cmrx2025 and mnms were still
+running on 2026-12-13); §7d will be updated when they finish.
 
 ## 1. Question and design
 Design: docs/145 §8b–8d. P = R (`latent/vote_train.sh ARM=R`, `--sample rand`, 30k steps) with one change:
@@ -93,13 +114,16 @@ P replaces R iff, paired vs R_rerun:
 
 Items 5 (MIITT) and 6 (user accepts losing per-beat output) are not tested here.
 
-Seed-noise floor (MEASURED, R_seed1 − R, m60, 180 subjects):
+Seed-noise floor (MEASURED). Earlier, against the original R checkpoint (R_seed1 − R, m60, 180 subjects):
 - Signed EDV error +1.89 ml [1.18, 2.61].
 - |ΔEF| −0.14 [−0.37, 0.09].
 - NMAE +0.27 [0.13, 0.41].
 - Heart PSNR −0.058 dB.
 - Motion PSNR −0.054 dB.
-- The seed pair passes the rule.
+- That pair passes the rule.
+
+Against the control actually used here (R_seed1 − R_rerun) the pair **fails** item 2 (§7b). The rule's
+0.5 pp |bias| margin is narrower than R's own seed-to-seed spread.
 
 ## 6. Interim look (2026-12-11, NOT the result)
 Finished tasks only: Ptime3 30 subjects, Pvol 21, mostly ACDC. Motion PSNR not computed.
@@ -113,12 +137,124 @@ Finished tasks only: Ptime3 30 subjects, Pvol 21, mostly ACDC. Motion PSNR not c
     (r −0.39 to −0.81).
   - Static input dropped EF to ~38 % (r with GT 0.44–0.71, vs 0.92–0.97 for the dynamic input).
 
-## 7. Results
-TODO (final.json): rule table per arm; paired table (all, unflagged); strata; counterfactual; figures under
-`temp/p146/figs/`.
+## 7. Results (MEASURED)
+Sources:
+- `temp/p146/phase_cmp/final.json`, from `phase_compare.py compare`, control R_rerun.
+- `temp/p146/phase_cmp/slope_boot.json`, from `latent/scripts/phase_slope_boot.py`: a 2000-resample subject
+  bootstrap of the item-2 bias and slope, which `final.json` gives only as point estimates.
+
+Coverage: every arm has 180/180 subjects for every key (`complete_matched` / `complete_sweep` true).
+
+Figures in `temp/p146/figs/`:
+- `paired_effects.png`
+- `ef_scatter.png`
+- `cycle_parts.png`
+- `counterfactual.png`
+
+### 7a. Absolute (m60, pooled over 360 subject-rhythm records)
+| arm | heart PSNR | motion PSNR | \|ΔEF\| | EF bias af60 / hrv60 | slope af60 / hrv60 | VTC NMAE | \|EDV err\| | \|ESV err\| |
+|---|---|---|---|---|---|---|---|---|
+| R_rerun | 30.06 | 28.10 | 2.87 | +0.06 / −0.41 | 0.997 / 0.985 | 5.78 | 8.24 | 3.36 |
+| R_seed1 | 30.28 | 28.29 | 3.03 | −1.20 / −1.63 | 0.962 / 0.954 | 5.52 | 7.22 | 3.21 |
+| Ptime2 | 30.22 | 28.23 | 2.97 | −1.13 / −1.65 | 0.916 / 0.900 | 5.66 | 6.17 | 3.30 |
+| Ptime3 | 30.50 | 28.52 | 3.02 | −1.19 / −1.77 | 0.936 / 0.925 | 4.65 | 6.35 | 3.00 |
+| Pvol | 30.64 | 28.66 | 3.06 | −1.26 / −1.86 | 0.944 / 0.934 | 4.19 | 6.33 | 3.04 |
+
+Deployable sweep q60 (P only):
+| arm | \|ΔEF\| | slope af60 / hrv60 |
+|---|---|---|
+| Ptime2 | 2.97 | 0.915 / 0.900 |
+| Ptime3 | 3.03 | 0.935 / 0.929 |
+| Pvol | 3.05 | 0.946 / 0.932 |
+
+The q60 numbers are within 0.01 pp |ΔEF| of each arm's m60, so the GT-timing query buys nothing for EF.
+
+### 7b. Rule (items 1–4), paired vs R_rerun, 180 subjects, mean [95 % CI]
+| check (margin) | R_seed1 | Ptime2 | Ptime3 | Pvol |
+|---|---|---|---|---|
+| \|EDV err\| (≤ +2 ml) | −1.02 [−1.80, −0.27] ✓ | −2.06 [−2.82, −1.31] ✓ | −1.89 [−2.63, −1.17] ✓ | −1.91 [−2.64, −1.23] ✓ |
+| \|ESV err\| (≤ +2 ml) | −0.16 ✓ | −0.06 ✓ | −0.36 ✓ | −0.32 ✓ |
+| \|EF bias\| increase, af60 / hrv60 (≤ +0.5) | +1.14 / +1.22 ✗ | +1.07 / +1.24 ✗ | +1.12 / +1.36 ✗ | +1.20 / +1.45 ✗ |
+| slope change, af60 / hrv60 (within 0.05) | −0.035 / −0.032 ✓ | −0.081 / −0.085 ✗ | −0.061 / −0.060 ✗ | −0.053 / −0.051 ✗ |
+| \|ΔEF\| m60 (≤ +0.5) | +0.17 [−0.11, 0.44] ✓ | +0.10 [−0.27, 0.47] ✓ | +0.15 [−0.20, 0.50] ✓ | +0.19 [−0.14, 0.51] ✓ |
+| \|ΔEF\| sweep q60 vs R m60 (≤ +0.5) | — | +0.10 ✓ | +0.16 ✓ | +0.19 ✓ |
+| VTC NMAE (≤ +0.5) | −0.27 [−0.41, −0.12] ✓ | −0.12 [−0.47, 0.22] ✓ | −1.14 [−1.45, −0.84] ✓ | −1.59 [−1.87, −1.32] ✓ |
+| heart PSNR (≥ −0.2 dB) | +0.22 [0.17, 0.28] ✓ | +0.16 [0.07, 0.25] ✓ | +0.44 [0.35, 0.53] ✓ | +0.58 [0.49, 0.66] ✓ |
+| motion PSNR (no margin) | +0.19 [0.14, 0.25] | +0.14 [0.04, 0.23] | +0.42 [0.33, 0.51] | +0.56 [0.48, 0.65] |
+| holes (≤ +0.0005) | 0.0000 ✓ | 0.0000 ✓ | 0.0000 ✓ | 0.0000 ✓ |
+| **PASS 1–4** | **✗** | **✗** | **✗** | **✗** |
+
+Bias and slope bootstrap CIs, from `slope_boot.json`, m60:
+| arm − ref | \|bias\| af60 | \|bias\| hrv60 | slope af60 | slope hrv60 |
+|---|---|---|---|---|
+| R_seed1 − R_rerun | +1.14 [0.03, 1.45] | +1.22 [0.80, 1.53] | −0.035 [−0.062, −0.011] | −0.032 [−0.064, −0.000] |
+| Ptime2 − R_rerun | +1.07 [0.05, 1.45] | +1.24 [0.73, 1.70] | −0.081 [−0.123, −0.033] | −0.085 [−0.128, −0.036] |
+| Ptime3 − R_rerun | +1.12 [0.07, 1.51] | +1.36 [0.86, 1.80] | −0.061 [−0.104, −0.010] | −0.060 [−0.103, −0.009] |
+| Pvol − R_rerun | +1.20 [0.18, 1.55] | +1.45 [0.95, 1.86] | −0.053 [−0.095, −0.007] | −0.051 [−0.098, +0.001] |
+| Ptime2 − R_seed1 | −0.07 [−0.48, 0.31] | +0.01 [−0.41, 0.44] | −0.046 [−0.078, −0.009] | −0.053 [−0.077, −0.023] |
+| Ptime3 − R_seed1 | −0.01 [−0.38, 0.35] | +0.13 [−0.27, 0.54] | −0.026 [−0.055, +0.010] | −0.028 [−0.055, +0.007] |
+| Pvol − R_seed1 | +0.06 [−0.29, 0.40] | +0.23 [−0.18, 0.64] | −0.018 [−0.049, +0.016] | −0.020 [−0.052, +0.020] |
+
+The q60 rows (sweep) are within 0.005 of these.
+
+### 7c. Strata (paired vs R_rerun, m60; `final.json` → `paired.<arm>.<group>`)
+- **EF tertile** (cuts at 59.0 / 65.9 % GT EF, 60 subjects each).
+  - P's |ΔEF| is better in the low tertile: Ptime3 −0.61, Pvol −0.40, Ptime2 −0.71 [−1.42, −0.07].
+  - It is worse in the high tertile: Ptime3 +0.62 [0.11, 1.18], Pvol +0.58 [0.09, 1.09], Ptime2 +0.56.
+  - In the high tertile the signed EF error is −1.8 pp. P under-reads high EF, which is the slope deficit.
+  - R_seed1's high-tertile |ΔEF| is +0.32 [−0.04, 0.70].
+  - The PSNR and NMAE gains hold in every tertile, except Ptime2's mid tertile (PSNR −0.05, n.s.).
+- **Source.**
+  - The heart-PSNR gain is largest on ACDC (Ptime3 +1.10, Pvol +1.29; R_seed1 +0.73) and positive in every
+    source for Ptime3 and Pvol.
+  - Ptime2 is n.s. on cmrx2023/2024/2025 and mnms.
+  - |ΔEF| is worst on mnms (Ptime2 +0.97 [0.16, 1.82]; Ptime3 +0.43 and Pvol +0.63, both n.s.).
+- **Unflagged only** (177 subjects): identical to all within 0.03.
+- **Cycle part** (`cycle_parts.png`, per-target, by time2 φ).
+  - Ptime3 and Pvol gain PSNR in every part, most at ED (+0.7 / +0.9 dB) and ES (+0.6 / +0.8 dB), and cut the
+    LV error by 2–4 % of the GT range in every part.
+  - Ptime2 loses in early diastole (PSNR −0.21, LV error +1.0) and late diastole (LV error +2.0). Linear-time
+    φ mislabels the refill; Ptime3's 0.75 anchor fixes it.
+
+### 7d. Counterfactual (Pvol, part 0 of 6/10 cohorts: acdc, cmrx2023, cmrx2024 × both rhythms; 58 records)
+- **x60** (partner's inputs, own φ), 56 pairs:
+  - r with the partner's GT EF: 0.95. r with own GT EF: −0.17.
+  - MAE vs partner: 3.1 pp. MAE vs own: 10.2 pp.
+  - 71 % of records are closer to the partner; 88 % for pairs more than 10 pp apart (n = 26, r_partner 0.96).
+  - Regression on (partner, own) GT EF: 0.93 / 0.23.
+- **q60s** (static inputs) vs q60 (real inputs), same 58 records:
+  - Mean EF 41.6 vs 63.5 (GT 64.1).
+  - r with GT EF: 0.34 vs 0.87.
+- Ptime2 and Ptime3 have one task each (acdc_af60, 7 records) with the same picture: x60 r_partner 0.96 and
+  r_own −0.84 / −0.82; q60s EF 42 / 44 vs q60 60.
+- n_unscorable = 0.
+- **INFERENCE:** EF is read from the input motion, not synthesised from φ. φ only picks where in the input's
+  cycle to read out. The leftover 0.23 weight on own EF and the 42 % static EF show some φ-driven prior.
 
 ## 8. Verdict
-TODO.
+**By the docs/145 §6 rule as written, P does not replace R** (MEASURED). All three P arms fail item 2 (EF bias
+and slope) against R_rerun. Every other item passes with margin, and P is better on PSNR, motion PSNR, NMAE and
+EDV.
+
+The rule failure needs two qualifications:
+1. **The bias item is not informative here (MEASURED).**
+   - R_seed1, a second seed of R itself, fails it by the same amount.
+   - Against R_seed1, all P arms have |bias| change within ±0.25 pp.
+   - R_rerun's near-zero bias is a favourable draw. The 0.5 pp margin is below R's seed spread.
+2. **The slope item.**
+   - Ptime2 is significantly lower than both R seeds (−0.05 to −0.085). Ptime2 is inferior.
+   - Ptime3 and Pvol are −0.05 to −0.06 vs R_rerun (CI excludes 0) but −0.02 to −0.03 vs R_seed1 (CI includes
+     0), while R's two seeds differ by 0.035.
+   - INFERENCE: Ptime3 and Pvol sit at or just below the low end of R's seed range. One P seed cannot say
+     whether the gap is real.
+
+Recommendation, which is the user's decision:
+- Keep R as the default for now.
+- Ptime3 is the candidate. It has no label leak (Pvol's matched query is the GT volume fraction), gains
+  +0.44 dB PSNR and −1.1 pp NMAE, and its deployable sweep needs no GT timing.
+- To settle item 2, train a second Ptime3 seed. Judge the slope against the R seed range (mean of R_rerun and
+  R_seed1), not against one R seed.
+- Items 5 (MIITT) and 6 (losing per-beat output) are still open.
 
 ## 9. Caveats
 - The matched query uses GT timing (and, for Pvol, the GT volume fraction).
@@ -127,4 +263,6 @@ TODO.
 - q60s is out of distribution.
 - Mirrored-EF partners in mid ranks are close in EF, so x60 is also reported for pairs more than 10 pp apart.
 - The segmenter is Task114 only.
-- One training seed per P arm.
+- One training seed per P arm, and two R seeds that disagree on EF bias and slope by about the rule's margin.
+- The counterfactual is partial (6/10 Pvol tasks) and runs on Pvol only.
+- The Pvol matched PSNR and NMAE gains may be inflated by the volume-fraction leak. Ptime3's gains are not.
