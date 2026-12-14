@@ -24,8 +24,8 @@
 >   - |ΔEF|: +0.1–0.2 pp, not significant.
 >   - The deployable 24-φ sweep EF matches the GT-timing EF to within 0.01 pp.
 >   - Holes: unchanged.
-> - **Counterfactual (Pvol, 6 of 10 tasks):** EF follows the inputs. With a partner's inputs, EF tracks the
->   partner's GT (r 0.95), not its own (r −0.17). Static inputs collapse EF to 42 %.
+> - **Counterfactual (Pvol, all 10 tasks, 124 records):** EF follows the inputs. With a partner's inputs, EF
+>   tracks the partner's GT (r 0.97), not its own (r −0.45). Static inputs collapse EF to 38 %.
 > - **Why Pvol.**
 >   - It is the best P arm: PSNR +0.58 dB, |EDV| −1.9 ml, and sweep-EF slope closest to R (−0.02 vs R_seed1,
 >     n.s.).
