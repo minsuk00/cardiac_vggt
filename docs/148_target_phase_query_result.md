@@ -37,8 +37,8 @@
 > - **Open:** whether P's slightly low EF slope (it under-reads high EF) is real. A second Pvol seed would
 >   settle it. That is optional, because the PSNR and EDV gains are well outside the seed floor.
 
-Status: final for the main eval. The counterfactual has 6 of 10 Pvol tasks scored (cmrx2025 and mnms were still
-running on 2026-12-13); §7d will be updated when they finish.
+Status: final for the main eval and the counterfactual (all 10 Pvol tasks scored, 2026-12-14;
+`temp/p146/phase_cmp/final_cf10.json`). The Pvol second-seed eval is pending.
 
 ## 1. Question and design
 Design: docs/145 §8b–8d. P = R (`latent/vote_train.sh ARM=R`, `--sample rand`, 30k steps) with one change:
@@ -229,20 +229,23 @@ The q60 rows (sweep) are within 0.005 of these.
   - Ptime2 loses in early diastole (PSNR −0.21, LV error +1.0) and late diastole (LV error +2.0). Linear-time
     φ mislabels the refill; Ptime3's 0.75 anchor fixes it.
 
-### 7d. Counterfactual (Pvol, part 0 of 6/10 cohorts: acdc, cmrx2023, cmrx2024 × both rhythms; 58 records)
-- **x60** (partner's inputs, own φ), 56 pairs:
-  - r with the partner's GT EF: 0.95. r with own GT EF: −0.17.
-  - MAE vs partner: 3.1 pp. MAE vs own: 10.2 pp.
-  - 71 % of records are closer to the partner; 88 % for pairs more than 10 pp apart (n = 26, r_partner 0.96).
-  - Regression on (partner, own) GT EF: 0.93 / 0.23.
-- **q60s** (static inputs) vs q60 (real inputs), same 58 records:
-  - Mean EF 41.6 vs 63.5 (GT 64.1).
-  - r with GT EF: 0.34 vs 0.87.
+### 7d. Counterfactual (Pvol, part 0 of all 10 cohorts: 5 sources × both rhythms; 124 records)
+- **x60** (partner's inputs, own φ), 120 pairs:
+  - r with the partner's GT EF: 0.97. r with own GT EF: −0.45.
+  - MAE vs partner: 2.9 pp. MAE vs own: 13.8 pp.
+  - 82 % of records are closer to the partner; 93 % for pairs more than 10 pp apart (n = 54, r_partner 0.97).
+  - Regression on (partner, own) GT EF: 0.95 / 0.02.
+- **q60s** (static inputs) vs q60 (real inputs), same 124 records:
+  - Mean EF 37.7 vs 60.8 (GT 62.0).
+  - r with GT EF: 0.47 vs 0.96.
+- The 6/10 partial run (2026-12-13, 58 records) gave the same picture: r_partner 0.95, own weight 0.23,
+  q60s EF 41.6.
 - Ptime2 and Ptime3 have one task each (acdc_af60, 7 records) with the same picture: x60 r_partner 0.96 and
   r_own −0.84 / −0.82; q60s EF 42 / 44 vs q60 60.
 - n_unscorable = 0.
 - **INFERENCE:** EF is read from the input motion, not synthesised from φ. φ only picks where in the input's
-  cycle to read out. The leftover 0.23 weight on own EF and the 42 % static EF show some φ-driven prior.
+  cycle to read out. The own-EF weight is 0.02. The static-input EF of 38 % shows a φ-driven prior that
+  only appears when the inputs carry no motion.
 
 ## 8. Verdict
 **By the docs/145 §6 rule as written, P does not replace R** (MEASURED). All three P arms fail item 2 (EF bias
@@ -299,6 +302,6 @@ Open:
 - Mirrored-EF partners in mid ranks are close in EF, so x60 is also reported for pairs more than 10 pp apart.
 - The segmenter is Task114 only.
 - One training seed per P arm, and two R seeds that disagree on EF bias and slope by about the rule's margin.
-- The counterfactual is partial (6/10 Pvol tasks) and runs on Pvol only.
+- The counterfactual runs on Pvol only, part 0 of each cohort (Ptime2/Ptime3: one task each).
 - Matched NMAE for Pvol is partly given by its φ, which is the GT volume fraction. Every arm's matched query
   uses GT information (R gets the real target frame), so PSNR comparisons are like for like.
