@@ -1,6 +1,8 @@
 # 138 — "Every frame votes": gating-free multi-frame CardioStitch as a confidence-weighted splat of real pixels
 
 > **TL;DR & takeaway** (2026-10-16 → 10-20)
+> - **⚠️ 2026-11-02 (docs/143 §6.4): a second training seed of R moves |ΔEF| by 0.1–2.0 pp. Arm margins against R
+>   below that size (e.g. L − R at N = 60) are not established; the p-values here cover test subjects, not seeds.**
 > - **It works (full test, §8: 180 subjects × af60/hrv60, every frame a target, N = 1/6/12/24/60).** A volume
 >   made ONLY of real acquired pixels, with per-voxel provenance and flagged (not filled) holes, recovers EF from
 >   N ≈ 24 on: N=60 |dEF| 3.0–3.2 pp, slope 0.96–1.03, VTC NMAE 5.3 %, LV Dice ED 0.95, heart holes 0, heart PSNR

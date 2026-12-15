@@ -1,6 +1,10 @@
 # 139 — "Every frame votes" round 3: input resolution, splat density, random reference plane
 
 > **TL;DR & takeaway** (2026-10-28, complete; full test, 180 subjects × af60/hrv60, paired vs R at subject level)
+> - **⚠️ 2026-11-02 (docs/143 §6.4): seed check.** R's EF moves 0.1–2.0 pp between training seeds; R336's moves
+>   ≤ 0.3 pp at N ≥ 6. R336 > R replicates on both seeds (VTC NMAE every N, |ΔEF| N ≥ 6), but its low-N EF
+>   margins below are seed-0-inflated (seed 1: −0.9 pp at N = 6, not −2.3). Rref / R224s518 vs R margins are
+>   inside R's seed spread → not established.
 > - **Question:** does the real-pixel vote (docs/138, best config = arm R) improve with a higher model input
 >   resolution (336, 518), a denser splat, or a random (instead of consecutive) reference plane? Judged on its own
 >   EF/VTC/holes vs N; the decode C2 is a reference row only.

@@ -34,6 +34,7 @@ import time
 
 import numpy as np
 import torch
+import torch.nn as nn
 
 import latent.train_trunk_seq as TS
 from latent import train as L
@@ -49,7 +50,72 @@ MM = torch.tensor(L.rv.MM_PER_NORM)                                             
 # args that define the arm / schedule: a resume with any of them changed is refused
 ARM_KEYS = ("steps", "lr", "lr_frame", "lr_head", "k_range", "sample", "conf", "rigid", "render", "no_delta",
             "conf_loss", "n_frames", "heart_w", "window", "seed", "gtae", "fixed_episode",
-            "img", "init", "splat_res", "ref_sample", "max_frames")
+            "img", "init", "splat_res", "ref_sample", "max_frames", "warm", "conf_sup", "lr_c")
+
+
+class CBoost(nn.Module):
+    """docs/143 (3): a zero-init 1x1 conv added to the c channel of the head's last conv (forward hook), so c can
+    learn at its own lr (--lr-c) while Delta keeps --lr-head (Adam is per-element scale-invariant, so a gradient
+    multiplier would not do this). Identical function at init. fold() merges it into the last conv (export)."""
+
+    def __init__(self, head):
+        super().__init__()
+        last = head.dpt.scratch.output_conv2[2]          # not a submodule: its params stay in the head group
+        self.w = nn.Parameter(torch.zeros(1, last.in_channels, 1, 1))
+        self.b = nn.Parameter(torch.zeros(1))
+        last.register_forward_hook(self._hook)
+
+    def _hook(self, mod, inp, out):
+        extra = torch.nn.functional.conv2d(inp[0], self.w.to(inp[0].dtype), self.b.to(inp[0].dtype))
+        return torch.cat([out[:, :-1], out[:, -1:] + extra], 1)
+
+    def fold(self, sd, prefix="head.dpt.scratch.output_conv2.2."):
+        """trainable_state dict -> the same dict as a plain VoteHead's: c row += w, bias += b; boost keys dropped."""
+        sd = {k: v for k, v in sd.items() if not k.startswith("head.cboost.")}
+        w, b = sd[prefix + "weight"].clone(), sd[prefix + "bias"].clone()
+        w[-1:] += self.w.detach().to(w.dtype); b[-1:] += self.b.detach().to(b.dtype)
+        sd[prefix + "weight"], sd[prefix + "bias"] = w, b
+        return sd
+
+
+def export_state(trunk, head):
+    """Weights for best.pt / step ckpts: always a plain VoteHead's keys (eval_vote.load_model rebuilds from args)."""
+    sd = TT.trainable_state(trunk, head)
+    return head.cboost.fold(sd) if hasattr(head, "cboost") else sd
+
+
+def frame_cbar(logc, frames):
+    """(D*K, S, S) c, (D, K, 256, 256) frames -> (D, K) mean c over each frame's in-FOV pixels."""
+    D, K = frames.shape[:2]
+    if logc.shape[-1] != frames.shape[-1]:
+        logc = torch.nn.functional.interpolate(logc[:, None], size=frames.shape[2:], mode="bilinear", align_corners=True)[:, 0]
+    m = fov_mask(frames)
+    return (logc.view(D, K, *frames.shape[2:]) * m).sum((2, 3)) / m.sum((2, 3)).clamp(min=1)
+
+
+def plane_scores(ep, dev):
+    """Oracle score s (docs/134: -(dphi/0.5)^2 - (|dz|/2mm)^2) of every shown frame -> (D, K) tensor."""
+    s = np.asarray(ep["s"])
+    return torch.as_tensor(s[np.arange(s.shape[0])[:, None], ep["cand"]], dtype=torch.float32, device=dev)
+
+
+def csup_loss(logc, frames, ep):
+    """docs/143 (3): per non-reference plane KL(q || softmax(cbar)), q = softmax(s) over the plane's frames."""
+    cbar = frame_cbar(logc, frames)
+    s = plane_scores(ep, cbar.device)
+    q = torch.softmax(s, 1)
+    kl = (q * (torch.log_softmax(s, 1) - torch.log_softmax(cbar, 1))).sum(1)
+    keep = torch.ones_like(kl, dtype=torch.bool)
+    keep[ep["ref"]] = False
+    return kl[keep].mean()
+
+
+def rho_c(logc, frames, ep):
+    """Mean over non-reference planes of Spearman(cbar, s) (nan if every plane is constant)."""
+    from scipy.stats import spearmanr
+    cbar, s = frame_cbar(logc, frames).cpu().numpy(), plane_scores(ep, "cpu").numpy()
+    r = [spearmanr(cbar[z], s[z])[0] for z in range(len(s)) if z != ep["ref"] and np.ptp(s[z]) > 0 and np.ptp(cbar[z]) > 0]
+    return float(np.mean(r)) if r else float("nan")
 
 
 def init_ckpt(img, init=""):
@@ -174,14 +240,15 @@ def evaluate(trunk, head, items, resp_cfg, dev, a, n=None):
         rows.append({"psnr": L.heart_psnr(V, ep["gt"], m), "psnr_frame0": L.heart_psnr(one, ep["gt"], m),
                      "hole_heart": float((x["cov"][m] < 0.5).float().mean()) if x["cov"] is not None else float("nan"),
                      "d_mm": float((x["d"] * MM.to(dev)).norm(dim=-1).mean()),
-                     "logc_std": logc_spread(x["logc"], frames)})
+                     "logc_std": logc_spread(x["logc"], frames),
+                     "rho_c": rho_c(x["logc"], frames, ep) if "s" in ep and not a.gtae else float("nan")})
     trunk.train(); head.train()
-    r = {k: float(np.mean([x[k] for x in rows])) for k in rows[0]}
+    r = {k: float(np.nanmean([x[k] for x in rows])) for k in rows[0]}
     r["n"] = len(rows)
     return r
 
 
-def param_groups(trunk, head, lr, lr_frame, lr_head):
+def param_groups(trunk, head, lr, lr_frame, lr_head, lr_c=1e-4):
     """train_trunk's groups (write/read/self + gates + latent offset at lr; frame blocks + z/camera/register at
     lr_frame), plus the vote head at lr_head: at train_trunk's 2e-4 the pretrained DPT's displacement ran away
     (one-episode overfit: mean |Delta| 172 mm, 20.6 dB at step 100); at 5e-5 (CardioStitch's lr) the N=12
@@ -192,8 +259,10 @@ def param_groups(trunk, head, lr, lr_frame, lr_head):
     mix = list(trunk.mix.parameters()) + [trunk.gate, trunk.lat0]
     # V4's scalar neighbour bias learns at lr: at lr_head it could move only ~0.2 in 30k steps (prove-it)
     adj = [head.adj_bias] if hasattr(head, "adj_bias") else []
-    hp = [p for p in head.parameters() if all(p is not q for q in adj)]
-    return [{"params": mix + adj, "lr": lr}, {"params": frame, "lr": lr_frame}, {"params": hp, "lr": lr_head}]
+    cb = list(head.cboost.parameters()) if hasattr(head, "cboost") else []                 # docs/143 (3)
+    hp = [p for p in head.parameters() if all(p is not q for q in adj + cb)]
+    groups = [{"params": mix + adj, "lr": lr}, {"params": frame, "lr": lr_frame}, {"params": hp, "lr": lr_head}]
+    return groups + ([{"params": cb, "lr": lr_c}] if cb else [])
 
 
 def main(argv=None):
@@ -230,6 +299,10 @@ def main(argv=None):
     ap.add_argument("--fixed-episode", action="store_true", help="SANITY: train + validate on val episode 0 only")
     ap.add_argument("--gtae", action="store_true", help="SANITY: input = the GT target slice of every plane, K=1")
     ap.add_argument("--eval-only", default="", help="'init' or a ckpt: only evaluate the val set at --eval-n, into --out")
+    ap.add_argument("--warm", default="", help="start from this ckpt's trainable weights (fresh optimizer / schedule)")
+    ap.add_argument("--conf-sup", type=float, default=0.0, help="docs/143 (3): weight of the phase-supervised c loss (0 = off)")
+    ap.add_argument("--lr-c", type=float, default=1e-4, help="lr of the c-only boost conv (with --conf-sup)")
+    ap.add_argument("--keep-every", type=int, default=0, help="also save weights as step<k>.pt every k steps (0 = off)")
     a = ap.parse_args(argv)
     k_lo, k_hi = (int(x) for x in a.k_range.split(","))
     cl = tuple(float(x) for x in a.conf_loss.split(",")) if a.conf_loss else None
@@ -255,13 +328,19 @@ def main(argv=None):
         print(json.dumps(m), flush=True)
         json.dump(m, open(p, "w"), indent=2)
         return
-    opt = torch.optim.AdamW(param_groups(trunk, head, a.lr, a.lr_frame, a.lr_head), weight_decay=0.05)
+    if a.warm:                                  # before CBoost: a warm ckpt has plain VoteHead keys; a resume overrides
+        TT.load_trainable(trunk, head, torch.load(a.warm, map_location=dev, weights_only=False)["model"])
+    if a.conf_sup:
+        head.cboost = CBoost(head)
+        head.cboost.to(dev)
+    opt = torch.optim.AdamW(param_groups(trunk, head, a.lr, a.lr_frame, a.lr_head, a.lr_c), weight_decay=0.05)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, [g["lr"] for g in opt.param_groups], total_steps=a.steps, pct_start=0.05)
     rng = np.random.default_rng(a.seed)
     start, best = 0, -1e9
     if os.path.exists(last):
         ck = torch.load(last, map_location=dev, weights_only=False)
-        diff = {k: (ck["args"].get(k), v) for k, v in vars(a).items() if k in ARM_KEYS and ck["args"].get(k) != v}
+        diff = {k: (ck["args"].get(k, ap.get_default(k)), v) for k, v in vars(a).items()
+                if k in ARM_KEYS and ck["args"].get(k, ap.get_default(k)) != v}
         if diff:
             raise SystemExit(f"resume config differs from {last}: {diff}")
         TT.load_trainable(trunk, head, ck["model"])
@@ -312,6 +391,10 @@ def main(argv=None):
             lc = conf_loss(frames, aux, ep["gt"], *cl)
             loss = loss + lc
             parts["conf"] = float(lc)
+        if a.conf_sup:
+            ls = csup_loss(aux["logc"], frames, ep)
+            loss = loss + a.conf_sup * ls
+            parts["csup"] = float(ls)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_([p for g in opt.param_groups for p in g["params"]], 1.0)
@@ -333,11 +416,13 @@ def main(argv=None):
             log.write(json.dumps(m) + "\n"); log.flush()
             if m["psnr"] > best:
                 best = m["psnr"]
-                torch.save({"model": TT.trainable_state(trunk, head), "step": step}, os.path.join(a.out, "best.pt.tmp"))
+                torch.save({"model": export_state(trunk, head), "step": step}, os.path.join(a.out, "best.pt.tmp"))
                 os.replace(os.path.join(a.out, "best.pt.tmp"), os.path.join(a.out, "best.pt"))
             save(step)
         elif step % a.ckpt_every == 0 or stop["flag"]:
             save(step)
+        if a.keep_every and step % a.keep_every == 0:
+            torch.save({"model": export_state(trunk, head), "step": step}, os.path.join(a.out, f"step{step}.pt"))
         if stop["flag"]:
             print(f"SIGUSR1: saved at step {step}, exiting for requeue", flush=True)
             raise SystemExit(0)

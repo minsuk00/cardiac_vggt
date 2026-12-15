@@ -42,8 +42,14 @@ case "$ARM" in
   R336)     FLAGS="--sample rand --img 336 --splat-res 336" ;;
   R518)     FLAGS="--sample rand --img 518 --splat-res 518 --max-frames 160 --eval-n2 0" ;;   # N=60 val OOMs at D>=18 (docs/139 §2)
   R224s518) FLAGS="--sample rand --splat-res 518" ;;
+  # docs/143 round 4. Seeds: EXTRA="--seed 1" with ARM=R / R336. Fine-tunes: STEPS=2000.
+  R224i518) FLAGS="--sample rand --init scratch/logs/210823094_final518_diff1000_curated898/ckpts/checkpoint_last.pt --keep-every 10000" ;;
+  C0)       FLAGS="--sample rand --warm temp/owned1/vote/R_v2/best.pt" ;;                 # fine-tune control
+  Cplus)    FLAGS="--sample rand --warm temp/owned1/vote/R_v2/best.pt --conf-sup ${CSUP:-1.0}" ;;
+  Rcsup)    FLAGS="--sample rand --conf-sup ${CSUP:-1.0}" ;;                             # full run (only if Cplus passes)
   *) echo "bad ARM=$ARM"; exit 1 ;;
 esac
+FLAGS="$FLAGS ${EXTRA:-}"
 PY=/home/minsukc/micromamba/envs/svr/bin/python
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 echo "[sbatch] $(hostname) ARM=$ARM FLAGS=$FLAGS STEPS=$STEPS OUT=$OUT"
