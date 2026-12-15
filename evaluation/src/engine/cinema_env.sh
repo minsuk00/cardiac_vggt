@@ -12,16 +12,17 @@ export CINEMA_PY=$_T/envs/cinema/bin/python
 if [ ! -f "$_T/envs/cinema/.weights_ok" ]; then
   mkdir -p "$_T/envs"
   (
-    flock 9
+    # Explicit `|| exit 1` per step: errexit is ignored inside a subshell left of `||` (bash rule).
+    flock 9 || exit 1
     if [ ! -f "$_T/envs/cinema/.ok_v2" ]; then
-      mkdir -p "$_T/src"
-      [ -d "$_T/src/CineMA" ] || git clone -q https://github.com/mathpluscode/CineMA "$_T/src/CineMA"
-      git -C "$_T/src/CineMA" checkout -q c10daa1
+      mkdir -p "$_T/src" || exit 1
+      [ -d "$_T/src/CineMA" ] || git clone -q https://github.com/mathpluscode/CineMA "$_T/src/CineMA" || exit 1
+      git -C "$_T/src/CineMA" checkout -q c10daa1 || exit 1
       rm -rf "$_T/envs/cinema"
-      micromamba create -y -q -p "$_T/envs/cinema" python=3.11 pip -c conda-forge
-      grep -v -e '^-e ' -e ' @ file://' -e '-cu12==' "$_PIN/pip_freeze.txt" > "$_T/cinema_freeze.txt"
-      "$_T/envs/cinema/bin/pip" install -q -r "$_T/cinema_freeze.txt"
-      (cd "$_T/src/CineMA" && "$_T/envs/cinema/bin/pip" install -q --no-deps -e .)
+      micromamba create -y -q -p "$_T/envs/cinema" python=3.11 pip -c conda-forge || exit 1
+      grep -v -e '^-e ' -e ' @ file://' -e '-cu12==' "$_PIN/pip_freeze.txt" > "$_T/cinema_freeze.txt" || exit 1
+      "$_T/envs/cinema/bin/pip" install -q -r "$_T/cinema_freeze.txt" || exit 1
+      (cd "$_T/src/CineMA" && "$_T/envs/cinema/bin/pip" install -q --no-deps -e .) || exit 1
       "$CINEMA_PY" -c "import torch, cinema; assert torch.cuda.is_available()" || exit 1
       touch "$_T/envs/cinema/.ok_v2"
     fi
