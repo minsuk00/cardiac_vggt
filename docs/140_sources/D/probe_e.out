@@ -1,0 +1,4 @@
+acdc_hrv60_p0 N=12 n 24 spearman 0.572 err_in_top10%res 0.301 L1(C2)/L1(R) 0.829 | edge-control spearman 0.316 err_in_top10%edge 0.178
+acdc_hrv60_p0 N=60 n 24 spearman 0.417 err_in_top10%res 0.274 L1(C2)/L1(R) 1.158 | edge-control spearman 0.262 err_in_top10%edge 0.156
+cmrx2024_af60_p0 N=12 n 24 spearman 0.536 err_in_top10%res 0.318 L1(C2)/L1(R) 0.821 | edge-control spearman 0.345 err_in_top10%edge 0.172
+cmrx2024_af60_p0 N=60 n 24 spearman 0.384 err_in_top10%res 0.25 L1(C2)/L1(R) 1.072 | edge-control spearman 0.318 err_in_top10%edge 0.159

@@ -1,0 +1,2 @@
+acdc_hrv60 ACDC_patient102 chk 0.0 {'b_mean': np.float64(0.358), 'b_pvmin': np.float64(0.481), 'b_slice': np.float64(0.606), 'grad': np.float64(0.246), 'intens': np.float64(0.349), 'd_bootN': np.float64(0.345), 'e_c2vote': np.float64(0.323), 'a_ref_plane': np.float64(0.309)}
+acdc_hrv60 ACDC_patient126 chk 0.0 {'b_mean': np.float64(0.536), 'b_pvmin': np.float64(0.52), 'b_slice': np.float64(0.636), 'grad': np.float64(0.387), 'intens': np.float64(0.513), 'd_bootN': np.float64(0.447), 'e_c2vote': np.float64(0.451), 'a_ref_plane': np.float64(0.505)}

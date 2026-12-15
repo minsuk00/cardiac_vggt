@@ -1,0 +1,2 @@
+cmrx2024_hrv60 CMRx24_Test_P001 chk 0.0 {'b_mean': np.float64(0.419), 'b_pvmin': np.float64(0.496), 'b_slice': np.float64(0.612), 'grad': np.float64(0.368), 'intens': np.float64(0.505), 'd_bootN': np.float64(0.469), 'e_c2vote': np.float64(0.413), 'a_ref_plane': np.float64(0.408)}
+cmrx2024_hrv60 CMRx24_Train_P070 chk 0.0 {'b_mean': np.float64(0.551), 'b_pvmin': np.float64(0.547), 'b_slice': np.float64(0.634), 'grad': np.float64(0.37), 'intens': np.float64(0.477), 'd_bootN': np.float64(0.504), 'e_c2vote': np.float64(0.432), 'a_ref_plane': np.float64(0.478)}
