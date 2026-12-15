@@ -5,9 +5,10 @@ subject's predicted EF = (LV_ED - LV_ES) / LV_ED, and correlates it against the 
 scratch/data/whs/cardiac_phase.csv. Reports slope / Spearman / MAE over the clean
 (seg_flag == "ok") subjects, optionally split by a subject group (e.g. pathology).
 
-TWO SEGMENTER BACKENDS, selected by `logging.ef_seg_backend`:
-  "corseg" (default) — CorSeg-CineSAX, in-env, ~0.28 s/volume. Better at exactly what this file
-      reports (EF and LV volume error; docs/57).
+THREE SEGMENTER BACKENDS, selected by `logging.ef_seg_backend`:
+  "cinema" (default.yaml, from 2026-12-15) — CineMA-acdc, the operator behind the reference table
+      `cardiac_phase_cinema_acdc.csv` (docs/147 §16); subprocess into the /tmp cinema env, ROI-cropped.
+  "corseg" (code default) — CorSeg-CineSAX, in-env, ~0.28 s/volume (docs/57).
   "nnunet"           — Task114 5-fold + TTA via a subprocess into the isolated `nnunet` env. This
       is the operator that produced the GT labels, so it is method-matched to the GT; it is also
       ~8.5x slower and the cross-env hop is flaky (hence `retries`).
@@ -72,7 +73,35 @@ def run_nnunet(in_dir, out_dir, retries=5):
 # computes EF from the myocardium instead of the cavity — a plausible-looking wrong number.
 #   nnU-Net Task114 (M&Ms): 1 = LV cavity, 2 = LV myo, 3 = RV
 #   CorSeg-CineSAX:         1 = LV myo,    2 = LV cavity, 3 = RV
-LV_LABEL = {"nnunet": 1, "corseg": 2}
+#   CineMA-acdc (seg_cinema.py, already remapped): 1 = LV cavity, 2 = LV myo, 3 = RV
+LV_LABEL = {"nnunet": 1, "corseg": 2, "cinema": 1}
+
+
+def run_cinema(in_dir, out_dir, retries=3):
+    """CineMA-acdc (docs/147 §10, THE EF segmenter from 2026-12-11) via a subprocess into the
+    disposable /tmp cinema env (evaluation/src/engine/cinema_env.sh builds it on first use).
+    Same protocol as the eval harness and the val GT reference (`cardiac_phase_csv`): crop centred
+    on the subject's heart ROI, which `save_pred_roi` writes next to the volumes."""
+    os.makedirs(out_dir, exist_ok=True)
+    eng = os.path.join(_REPO, "evaluation", "src", "engine")
+    cmd = ["bash", "-c", f"source '{eng}/cinema_env.sh' && OMP_NUM_THREADS=1 "
+                         f"\"$CINEMA_PY\" '{eng}/seg_cinema.py' '{in_dir}' '{out_dir}'"]
+    for i in range(1, retries + 1):
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode == 0:
+            return
+        logging.warning(f"[ef] CineMA rc={r.returncode} (try {i}/{retries}): {(r.stderr or r.stdout or '')[-500:]}")
+        time.sleep(i * 8)
+    raise RuntimeError(f"CineMA segmentation failed after {retries} tries")
+
+
+def save_pred_roi(roi_dhw, out_dir, subject, dz_mm):
+    """The subject's canonical heart ROI next to its volumes (`<subject>_roi.nii.gz`, same
+    geometry as `save_pred_volume`): CineMA's crop centre. No `_0000` suffix, so no segmenter
+    takes it for an input volume."""
+    arr = np.transpose(np.asarray(roi_dhw, dtype=np.uint8), (2, 1, 0))
+    affine = np.diag([IN_PLANE_MM, IN_PLANE_MM, float(dz_mm), 1.0])
+    nib.save(nib.Nifti1Image(arr, affine), os.path.join(out_dir, f"{subject}_roi.nii.gz"))
 
 
 def run_corseg(in_dir, out_dir, device="cuda"):
@@ -111,6 +140,8 @@ def segment(in_dir, out_dir, backend="corseg"):
     """Run the configured segmenter. Returns its LV-cavity label index."""
     if backend == "corseg":
         run_corseg(in_dir, out_dir)
+    elif backend == "cinema":
+        run_cinema(in_dir, out_dir)
     else:
         run_nnunet(in_dir, out_dir)
     return LV_LABEL[backend]

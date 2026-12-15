@@ -75,7 +75,10 @@ t_target_fixed: null
 ef_val_sweep: true
 # ED/ES table for the sweep. Must be set explicitly: MRIDataset's fallback
 # `${data_root}/../../whs/cardiac_phase.csv` is wrong for the shared-parent data_root.
-cardiac_phase_csv: "./scratch/data/whs/cardiac_phase.csv"
+# CineMA-acdc reference (docs/147 §14, §16): ED/ES + GT EF of every val subject from CineMA on the
+# GT cine; the 6 split-v3 exclusions are seg_flag=qc_fail. The Task114 table (cardiac_phase.csv) is
+# kept for runs before 2026-12-15.
+cardiac_phase_csv: "./scratch/data/whs/cardiac_phase_cinema_acdc.csv"
 # Phase-0 nonzero-FOV percentiles used to normalize every phase to [0, 1]. Changing these
 # changes model inputs, targets, metrics, cache contents, and checkpoint comparability.
 intensity_percentiles: [0.5, 99.9]
@@ -102,10 +105,10 @@ logging:
   # EF-metric cadence in val epochs. With CorSeg the EF block is cheap relative to the val loop;
   # raise it if using the slower nnunet backend.
   ef_eval_every_n_val_epochs: 1
-  # Segmenter for the EF metric: "corseg" (default, docs/57) runs IN `svr`, is faster and more
-  # accurate for EF. Valid here ONLY because we feed the full canonical cube; CorSeg collapses
-  # on ROI-cropped input. "nnunet" = the Task114 operator that made the GT labels.
-  ef_seg_backend: "corseg"
+  # Segmenter for the EF metric: "cinema" (default from 2026-12-15, docs/147 §16) = CineMA-acdc,
+  # the operator that made the `cardiac_phase_csv` reference, via the /tmp cinema env (subprocess).
+  # "corseg" (docs/57) runs IN `svr` on the full canonical cube; "nnunet" = Task114.
+  ef_seg_backend: "cinema"
   # Dump per-subject predicted + GT volumes to ${log_dir}/val_volumes/ each val epoch.
   # Overwrites in place (constant ~360 MB disk). Identity affine (canonical voxel space).
   save_val_volumes: true

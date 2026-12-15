@@ -114,6 +114,11 @@ micromamba activate svr
 
 cd "$REPO"
 
+# Build/verify the node-local CineMA env now (EF val segmenter, docs/147 §16) instead of inside the
+# first EF epoch. A failure here only disables the EF metric (it is try/except-wrapped), not training.
+# Subshell: its HF_HOME must not leak into training (DINOv3 configs read the HF cache).
+( source evaluation/src/engine/cinema_env.sh ) || echo "[sbatch] WARNING: cinema env setup failed; EF val will retry"
+
 sleep $((SLURM_PROCID * 2))  # stagger startup
 
 export WANDB_MODE=online

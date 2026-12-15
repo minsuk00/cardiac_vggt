@@ -1011,6 +1011,12 @@ class Monitor:
                 subject = os.path.basename(os.path.dirname(self.val_ds.subjects[subj_idx]))
                 dz = float(batch["dz_mm"].reshape(-1)[b])
                 ef_eval.save_pred_volume(V_canon[b], self._ef_pred_dir, subject, int(t), dz_mm=dz)
+                # CineMA crops on the heart ROI (nnU-Net v1 would reject the extra file, so only here).
+                if getattr(self.log_conf, "ef_seg_backend", "corseg") == "cinema":
+                    roi = batch.get("heart_roi_canonical")
+                    if roi is None:
+                        raise KeyError("ef_seg_backend=cinema needs heart_roi_canonical in the val batch")
+                    ef_eval.save_pred_roi(roi[b].detach().cpu().numpy(), self._ef_pred_dir, subject, dz_mm=dz)
         except Exception as e:
             logging.warning(f"[ef] save pred volume failed (ignored): {e}")
 

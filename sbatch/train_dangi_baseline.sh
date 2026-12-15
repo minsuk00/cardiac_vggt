@@ -15,7 +15,7 @@
 
 # ============================================================================================
 # Dangi et al. (2018) Stage A (LV-centre regression CNN) trained on the VGGT pooled cohort:
-# pooled_curated_v2 [train]/[val], all 12 phases, nnU-Net LV-cavity centroid targets, one random
+# pooled_curated_v3 [train]/[val] (the shipped dangi_pool_v2 ckpt predates v3: v2), all 12 phases, nnU-Net LV-cavity centroid targets, one random
 # 189-grid transform per slice per epoch (the paper's epoch scheme), 100 epochs, best-val ckpt.
 # Baseline for the reconstruction comparison — docs/NN_dangi_baseline.md.
 #
