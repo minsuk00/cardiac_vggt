@@ -40,7 +40,7 @@ if [[ -f "$RUN/last.pt" ]]; then resume=(--resume "$RUN/last.pt"); fi
 
 PYTHONPATH=baselines/dangi-cmr-alignment micromamba run -n svr python -u -m dangi.train \
     --data "$REPO/scratch/data" \
-    --pool-split "$REPO/training/splits/pooled_curated_v2.txt" \
+    --pool-split "$REPO/training/splits/pooled_curated_v3.txt" \
     --pool-cache "$CACHE" \
     --output "$RUN" --epochs 100 --batch-size 32 --workers 8 --device cuda \
     "${resume[@]}"

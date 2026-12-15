@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Train the per-slice frame selector (docs/130). No CardioStitch in the loop.
 
-Train = pooled_curated_v2 [train] (628), model selection = [val] (90, fixed seeded episodes).
+Train = pooled_curated [train] (628), model selection = [val] (v3: 84, v2: 90; fixed seeded episodes).
 Episodes = gated cine + continuous frame-wise breathing, generated on the fly on the GPU
 (frame_selector/data.py). Features = CardioStitch's own frozen patch embedding at 518.
 

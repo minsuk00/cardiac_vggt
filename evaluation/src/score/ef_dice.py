@@ -325,6 +325,7 @@ def score(args):
     # dump() writes {"meta": {...}, "subjects": [...]}; a legacy dump is a bare list.
     meta = man.get("meta", {}) if isinstance(man, dict) else {}
     subj_list = man["subjects"] if isinstance(man, dict) else man
+    subj_list = [m for m in subj_list if m["subject"] not in paths.qc_excluded()]   # pre-v3 dumps (docs/147 §15)
     out = args.out or (str(paths.ef_summary(meta["method"], meta["split"])) if meta.get("method") else None)
     if not out and meta.get("method") != "__gt_only__":
         sys.exit("score: --out required (legacy manifest carries no method for the default path)")

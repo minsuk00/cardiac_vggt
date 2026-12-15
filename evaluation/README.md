@@ -178,13 +178,13 @@ and the classical-baseline shells write to the same location via their own `OUT_
 
 ```bash
 # 0. everything at once (build -> recon -> score -> gifs -> aggregate) — ALL SEVEN sources by default,
-#    each routed to its own split file under training/splits/ (pooled_curated_v2.txt / miitt_eval.txt / ocmr_eval.txt).
+#    each routed to its own split file under training/splits/ (pooled_curated_v3.txt / miitt_eval.txt / ocmr_eval.txt).
 #    Narrow with SOURCES="cmrx2024 ocmr"; force one split file for every source with SPLIT_FILE=<path>.
 sbatch sbatch/eval_pooled_val.sh
 # 1. build the frozen breathing bundle — ONE builder for every source; idempotent and
 #    incremental (a subject with a manifest.json is skipped unless --overwrite)
 python evaluation/src/engine/build_inputs/pooled.py --source <src> \
-       --split-file training/splits/pooled_curated_v2.txt --split val [--subjects A,B]
+       --split-file training/splits/pooled_curated_v3.txt --split val [--subjects A,B]
 # 2. reconstruct — VGGT [GPU], or a classical baseline. The model protocol (img_size,
 #    backbone, sampling knobs) comes from the ckpt's OWN run_meta.jsonl, so there are no
 #    --regime / --continuous-z / --refiner flags to get wrong.

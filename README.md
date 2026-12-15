@@ -1,6 +1,6 @@
 # Cardiac 4D MRI Slice-to-Volume Reconstruction
 
-Adapts [VGGT](https://github.com/facebookresearch/vggt) (CVPR 2025) for **unsupervised slice-to-volume reconstruction of cardiac cine MRI**. The input is one 2D slice per short-axis plane, each from an arbitrary cardiac phase, plus one reference slice at the target phase. The model reconstructs the full 3D volume at that target phase. Trained on the pooled curated-v2 split (`training/splits/pooled_curated_v2.txt`: 628 / 90 / 180 train / val / test subjects).
+Adapts [VGGT](https://github.com/facebookresearch/vggt) (CVPR 2025) for **unsupervised slice-to-volume reconstruction of cardiac cine MRI**. The input is one 2D slice per short-axis plane, each from an arbitrary cardiac phase, plus one reference slice at the target phase. The model reconstructs the full 3D volume at that target phase. Trained on the pooled curated split (`training/splits/pooled_curated_v3.txt`: 628 / 84 / 163 train / val / test subjects; v2 = 628 / 90 / 180 before 23 val/test subjects without a reliable GT segmentation were dropped).
 
 ## Setup
 
