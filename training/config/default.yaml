@@ -41,7 +41,7 @@ num_workers: 4
 # Repo-relative like every other path here (runs launch from the repo root); point the
 # `scratch` symlink at your storage instead of editing this.
 data_root: "./scratch/data"
-split_file: "training/splits/pooled_curated_v2.txt"
+split_file: "training/splits/pooled_curated_v3.txt"   # v2 minus 23 GT-QC val/test subjects (docs/147 §15)
 dataset_name: "curated898"
 # NATIVE SAX z-slicing (not anatomical axial). Only decorates `seq_name`.
 mri_mode: "axial"

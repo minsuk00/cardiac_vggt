@@ -581,3 +581,12 @@ The conclusions do not depend on which list is used. The Task114 list already re
 **CineMA vs Task114 reference on the 84 kept:** LV EF +1.6 pp mean, 4.6 pp mean |diff|; same ED phase 92 %, same ES phase 68 % (ES differs by ±1 frame in 21 of the 27). So switching the val reference changes which phase is reconstructed for ES in a third of subjects, mostly by one frame.
 
 **Not done (needs a go):** wiring this into training (`ef_eval.py` CineMA backend + `cardiac_phase_csv` pointing at the QC'd file). The CSV stays under `_segmenter_audit/results/` until then.
+
+## 15. Split v3: drop the QC-excluded subjects from every metric (2026-12-15, user decision)
+
+**Decision.** The 23 subjects of §13b (17 test) and §14 (6 val) are removed from the split itself, not only from EF. Every reported metric (PSNR, breathing, EF, VTC) then uses one cohort, and nothing downstream needs its own exclusion logic.
+- `training/splits/pooled_curated_v3.txt` = v2 minus those 23, train unchanged: **628 / 84 / 163**. Built by `tools/build_curated_split_v3.py`, which asserts each id is in the section the list says and the totals.
+- `training/splits/qc_exclude_cinema_acdc.csv` = the list (id, section, failure, verified_by), now in git.
+- Live pointers switched to v3: `training/config/default.yaml` `split_file`, `sbatch/train_final_518.sh`, `sbatch/eval_pooled_val.sh` default, `evaluation/src/engine/build_inputs/pooled.py` `DEFAULT_SPLIT_FILE`. `dataset_name` stays `curated898` (log-dir names and the requeue parser depend on it).
+- **v2 is kept.** Every result before 2026-12-15 is n = 90 val / 180 test. Existing eval bundles were built from v2 (180 test); they are not rebuilt — summaries filter them to the v3 test list.
+- Training runs on v3 have a different val set (84), so their val numbers are not comparable with v2 runs.

@@ -18,7 +18,7 @@ Adapts [VGGT](https://github.com/facebookresearch/vggt) (CVPR 2025) for **unsupe
    launch from there. Data, base weights and run logs live under `./scratch/` (gitignored): make it a
    symlink to your own storage, `ln -s /path/to/your/vggt-scratch scratch`, then
    - `scratch/data/` — the prepared cohort (LPS, apex at z0, per-source trees named in
-     `training/splits/pooled_curated_v2.txt`) and `scratch/data/whs/cardiac_phase.csv`. Copy or link it
+     `training/splits/pooled_curated_v3.txt`) and `scratch/data/whs/cardiac_phase.csv`. Copy or link it
      from the lab GPFS copy at `/gpfs/accounts/jjparkcv_root/jjparkcv98/minsukc/vggt/data`.
    - `scratch/base_weights/vggt1b_base.pt` — the VGGT-1B weights,
      `https://huggingface.co/facebook/VGGT-1B/resolve/main/model.pt`.

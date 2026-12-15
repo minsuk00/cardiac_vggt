@@ -1,0 +1,24 @@
+id,section,failure,verified_by
+CMRx25_R1test_Center005_Siemens_30T_Vida_P001,test,RV missed at ES,main (zoomed fig + sheet 29)
+CMRx24_Train_P038,test,RV missed at ES; LV spills into RV,main (zoomed fig) + agent
+CMRx25_R2val_Center004_Siemens_15T_Aera_P041,test,RV missed / labelled LV-myo at ES,main (zoomed fig) + agent
+CMRx24_Train_P073,test,RV cavity labelled myo/LV (ED + RV-ES),main (sheet 22) + agent
+CMRx24_Test_P016,test,RV cavity labelled myo/LV (ED + RV-ES),main (sheet 17) + agent
+CMRx24_Train_P051,test,RV cavity labelled myo/LV (ED + RV-ES),main (sheet 21) + agent
+CMRx24_Test_P034,test,RV cavity labelled myo/LV (RV-ES z3-z7),main (subj fig) + agent
+CMRx24_Test_P013,test,RV cavity labelled myo/LV (RV-ES z3-z7),main (subj fig) + agent
+CMRx25_R1test_Center006_UIH_30T_umr790_P017,test,LV/RV labels swap between phases; atypical SAX image,main (zoomed fig ambiguous) + agent
+CMRx25_R2val_Center004_Siemens_15T_Aera_P034,test,second LV+MYO inside RV cavity (ED z2-z7 + ES),QC2 agent + main
+CMRx25_R2val_Center004_Siemens_15T_Aera_P036,test,second LV+MYO inside RV cavity (ED z4-z6 + RV-ES z3-z6),QC2 agent + main
+CMRx25_train_Center007_Siemens_15T_Sola_P003,test,LV+MYO inside RV cavity in RV-ES row z4-z7 (LV 131 vs 81 mL),QC2 agent + main
+CMRx25_R1test_Center012_Philips_30T_IngeniaCX_P002,test,LV placed beside RV at ED z1-z4 + extra myo rings on RV side,QC2 agent + main
+CMRx25_R1val_Center005_Siemens_30T_Vida_P005,test,RV under-segmented at ED (RV ED 43 mL; RV EF 19 vs LV EF 62),QC2 agent + main
+MNMs_B3F0V9,test,RV ES under-segmented; expert RV ESV err -35% / RV EF +16.5 (> test p90),QC2 agent + expert labels
+MNMs_B9G4U2,test,RV ES missing basal plane; expert RV EF err +25.8 (> test p90),QC2 agent + expert labels
+MNMs_O4O6U5,test,RV ES under-segmented; expert RV EF err +16.0 (> test p90),QC2 agent + expert labels
+CMRx23_Val_P009,val,false LV/MYO/RV on non-cardiac tissue at the image corner z0-z6 in every row,QC agent + main
+CMRx24_Train_P127,val,false LV/MYO/RV on non-cardiac tissue at the image corner z0-z7 in every row,QC agent + main
+CMRx25_R2test_Center002_Siemens_30T_CIMAX_P021,val,false LV/MYO/RV at the image corner z0-z3 in every row; ES RV spills off the heart,QC agent + main
+CMRx25_R1test_Center005_Siemens_30T_Vida_P021,val,false RV blob outside the heart z1-z4 in every row,QC agent + main
+CMRx25_R2test_Center005_UIH_15T_umr670_P007,val,upper chamber labelled LV+MYO + second LV+MYO ring; RV ED < ES,QC agent + main
+MNMs_A5P5W0,val,RV ES under-segmented; expert RV ESV err -56% / RV EF +18.7 (> test p90),QC agent + expert labels
