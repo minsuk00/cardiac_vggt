@@ -165,7 +165,7 @@ echo "$DT" > "$OUT/total_wall.sec"
 # argmax the scorer uses (<subject>/seg_gt, ef_dice.py) — so "phase 0 = ED" means one thing on
 # both sides. One scalar index convention, no slice-level GT information; a no-op when GT ED = 0.
 # Follows the scorer's segmenter (paths.seg_gt_dir): bare seg_gt/ is the 2d cache.
-SEG_CFG=${SEG_CFG:-3d_fullres}
+SEG_CFG=${SEG_CFG:-cinema_acdc}   # = paths.EF_SEG default (docs/147 §16); was 3d_fullres
 if [ "$SEG_CFG" = 2d ]; then SEG_GT="$SD/seg_gt"; else SEG_GT="$SD/seg_gt_$SEG_CFG"; fi
 # ref_phase needs no GT at all (it reads out at the arm's own thetas), so the seg_gt prerequisite
 # applies only to the legacy roll.

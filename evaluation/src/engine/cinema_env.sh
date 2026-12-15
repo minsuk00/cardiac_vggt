@@ -3,24 +3,30 @@
 # persisted copy, so a changed upstream checkpoint fails loudly instead of shifting every EF.
 # Needs a GPU node (the import check asserts CUDA). Pins: CineMA c10daa1, freeze + weights in
 # scratch/eval/_segmenter_audit/cinema_env/ (GPFS; not regenerable from git — keep).
+# Build + weight check run once per node under a lock (concurrent jobs on one node wait, then reuse).
 _VGGT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 _PIN=$_VGGT/scratch/eval/_segmenter_audit/cinema_env
 _T=/tmp/$USER
 export HF_HOME=$_T/hf
 export CINEMA_PY=$_T/envs/cinema/bin/python
-if [ ! -f "$_T/envs/cinema/.ok_v2" ]; then
-  mkdir -p "$_T/src"
-  [ -d "$_T/src/CineMA" ] || git clone -q https://github.com/mathpluscode/CineMA "$_T/src/CineMA"
-  git -C "$_T/src/CineMA" checkout -q c10daa1
-  rm -rf "$_T/envs/cinema"
-  micromamba create -y -q -p "$_T/envs/cinema" python=3.11 pip -c conda-forge
-  grep -v -e '^-e ' -e ' @ file://' -e '-cu12==' "$_PIN/pip_freeze.txt" > "$_T/cinema_freeze.txt"
-  "$_T/envs/cinema/bin/pip" install -q -r "$_T/cinema_freeze.txt"
-  (cd "$_T/src/CineMA" && "$_T/envs/cinema/bin/pip" install -q --no-deps -e .)
-  "$CINEMA_PY" -c "import torch, cinema; assert torch.cuda.is_available()" || return 1
-  touch "$_T/envs/cinema/.ok_v2"
-fi
-"$CINEMA_PY" - "$_PIN/weights/acdc_sax/acdc_sax_0.safetensors" <<'EOF' || return 1
+if [ ! -f "$_T/envs/cinema/.weights_ok" ]; then
+  mkdir -p "$_T/envs"
+  (
+    flock 9
+    if [ ! -f "$_T/envs/cinema/.ok_v2" ]; then
+      mkdir -p "$_T/src"
+      [ -d "$_T/src/CineMA" ] || git clone -q https://github.com/mathpluscode/CineMA "$_T/src/CineMA"
+      git -C "$_T/src/CineMA" checkout -q c10daa1
+      rm -rf "$_T/envs/cinema"
+      micromamba create -y -q -p "$_T/envs/cinema" python=3.11 pip -c conda-forge
+      grep -v -e '^-e ' -e ' @ file://' -e '-cu12==' "$_PIN/pip_freeze.txt" > "$_T/cinema_freeze.txt"
+      "$_T/envs/cinema/bin/pip" install -q -r "$_T/cinema_freeze.txt"
+      (cd "$_T/src/CineMA" && "$_T/envs/cinema/bin/pip" install -q --no-deps -e .)
+      "$CINEMA_PY" -c "import torch, cinema; assert torch.cuda.is_available()" || exit 1
+      touch "$_T/envs/cinema/.ok_v2"
+    fi
+    [ -f "$_T/envs/cinema/.weights_ok" ] && exit 0
+    "$CINEMA_PY" - "$_PIN/weights/acdc_sax/acdc_sax_0.safetensors" <<'EOF' || exit 1
 import hashlib, sys
 from huggingface_hub import hf_hub_download
 p = hf_hub_download("mathpluscode/CineMA", "finetuned/segmentation/acdc_sax/acdc_sax_0.safetensors")
@@ -28,3 +34,7 @@ hf_hub_download("mathpluscode/CineMA", "finetuned/segmentation/acdc_sax/config.y
 h = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()
 assert h(p) == h(sys.argv[1]), "acdc_sax_0 weights differ from the persisted copy"
 EOF
+    touch "$_T/envs/cinema/.weights_ok"
+  ) 9>"$_T/envs/.cinema.lock" || return 1
+fi
+export HF_HUB_OFFLINE=1   # weights verified + cached above; no hub call per segmentation

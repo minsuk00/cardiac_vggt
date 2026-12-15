@@ -6,8 +6,9 @@ The single collector (successor to _archive/aggregate.py): for each subject it r
                                        once the transform-saving svrtk3d_debug run exists)
   - <subj>/<arm>/timing.json | <arm>/recon_breath/total_wall.sec     recon wall-clock
 and writes ONE  metric_results/<split>/<dataset>/<method>.json  (the git-tracked citable numbers).
-The EF/Dice chain (ef_dice.py, separate because it crosses to the nnunet env) writes
-metric_results/<split>/_ef/<method>.json; when that exists its per-subject biventricular metrics are
+The EF/Dice chain (ef_dice.py, separate because it crosses to the segmenter env) writes
+paths.ef_summary(<method>, <split>) = metric_results/<split>/_ef_cinema_acdc/<method>.json (Task114,
+SEG_CFG=2d|3d_fullres: _ef/); when that exists its per-subject biventricular metrics are
 joined into the rows and its cohort aggregate lands under summary["ef"] — absent file = null
 block, nothing fails. Re-run this aggregator after the seg chain to fold them in.
 
@@ -97,6 +98,11 @@ def _ef_data(dataset, method, split):
     try:
         d = json.load(open(p))
     except (OSError, json.JSONDecodeError):
+        legacy = paths.ef_summary(method, split, seg="3d_fullres")
+        if paths.EF_SEG not in paths.TASK114_CONFIGS and legacy.is_file():
+            print(f"  !! no {paths.EF_SEG} EF for {method} ({p}); only Task114 {legacy} exists — "
+                  f"ef block left empty (re-run the EF chain, or SEG_CFG=3d_fullres to fold Task114)",
+                  file=sys.stderr)
         return {}, None
     per = {r["subject"]: {k: v for k, v in r.items() if k not in ("cohort", "subject")}
            for r in d.get("per_subject", []) if r.get("cohort") == dataset}

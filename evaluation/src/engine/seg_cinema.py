@@ -117,7 +117,7 @@ def main():
         repo_id="mathpluscode/CineMA",
         model_filename="finetuned/segmentation/acdc_sax/acdc_sax_0.safetensors",
         config_filename="finetuned/segmentation/acdc_sax/config.yaml").to(dev).eval()
-    boxes, done = {}, 0
+    boxes, done, skipped = {}, 0, 0
     for f in files:
         dst = os.path.join(a.seg_dir, f.replace("_0000.nii.gz", ".nii.gz"))
         if os.path.exists(dst):
@@ -132,6 +132,10 @@ def main():
         else:
             key = stem.rsplit("_t", 1)[0]
             rp = os.path.join(a.input_dir, f"{key}_roi.nii.gz")
+            if not os.path.isfile(rp):   # training EF: one subject without a ROI is skipped, not fatal
+                print(f"[seg_cinema] WARNING: no {rp}; skipping {f}", flush=True)
+                skipped += 1
+                continue
         im = nib.load(os.path.join(a.input_dir, f))
         sp = tuple(float(v) for v in im.header.get_zooms()[:3])
         if key not in boxes:
@@ -152,8 +156,8 @@ def main():
         if done % 500 == 0:
             print(f"[seg_cinema] {done} segmented", flush=True)
     n = sum(f.endswith(".nii.gz") and not f.startswith(".") for f in os.listdir(a.seg_dir))
-    print(f"[seg_cinema] {n} segs in {a.seg_dir} ({len(files)} inputs)")
-    if n < len(files):
+    print(f"[seg_cinema] {n} segs in {a.seg_dir} ({len(files)} inputs, {skipped} skipped for a missing ROI)")
+    if n < len(files) - skipped:
         sys.exit("seg_cinema: fewer segs than inputs")
 
 

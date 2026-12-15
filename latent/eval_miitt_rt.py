@@ -15,7 +15,8 @@ max over time, + 7 px in-plane) -> one nnU-Net input dir (ef_dice layout, cohort
     python -m latent.eval_miitt_rt recon --ckpt <best.pt> --arm R336 --out temp/owned1/miitt_rt
     python -m latent.eval_miitt_rt refs --out temp/owned1/miitt_rt
     python -m latent.eval_miitt_rt manifest --out temp/owned1/miitt_rt
-    bash evaluation/src/engine/run_seg.sh temp/owned1/miitt_rt/ef_in temp/owned1/miitt_rt/ef_seg
+    SEG_CFG=3d_fullres bash evaluation/src/engine/run_seg.sh temp/owned1/miitt_rt/ef_in temp/owned1/miitt_rt/ef_seg
+        # Task114 pinned: CineMA's ROI lookup cannot see this script's own RT/gated heart ROI
     python -m latent.eval_miitt_rt score --out temp/owned1/miitt_rt
 """
 import argparse

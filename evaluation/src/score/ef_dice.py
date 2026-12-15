@@ -332,6 +332,17 @@ def score(args):
     out = args.out or (str(paths.ef_summary(meta["method"], meta["split"])) if meta.get("method") else None)
     if not out and meta.get("method") != "__gt_only__":
         sys.exit("score: --out required (legacy manifest carries no method for the default path)")
+    # One segmenter per output file: score() merges per cohort into an existing file, so a CineMA
+    # run into a Task114 file (files before 2026-12-15 carry no seg_config = Task114) must refuse.
+    meta = {**meta, "seg_config": SEG_CONFIG}
+    if out and os.path.isfile(out):
+        try:
+            had = json.load(open(out)).get("meta", {}).get("seg_config")
+        except json.JSONDecodeError:
+            had = SEG_CONFIG     # unreadable -> replaced wholesale below
+        if (had or "task114") != SEG_CONFIG and not (had is None and SEG_CONFIG in paths.TASK114_CONFIGS):
+            sys.exit(f"score: {out} holds {had or 'Task114 (pre-2026-12-15)'} results, this run is "
+                     f"{SEG_CONFIG}; write to a fresh --out")
     from scipy import stats
     # Leftover segs from an EARLIER dump into the same seg_dir carry sidx's from a different
     # subject enumeration — they would be silently attributed to the wrong subject. The seg_dir
