@@ -109,8 +109,21 @@ def filter_by_split(dataset, subject_list, split):
         # missing one means a hand-made or pre-split bundle and must be dropped, not trusted.
         if m.get("split") != split:
             dropped.append((s, f"built for split '{m.get('split')}'")); continue
+        if s in qc_excluded():
+            dropped.append((s, "GT-QC excluded (split v3, docs/147 §15)")); continue
         keep.append(s)
     return keep, dropped
+
+
+QC_EXCLUDE_CSV = EVAL_ROOT.parent / "training" / "splits" / "qc_exclude_cinema_acdc.csv"
+
+
+def qc_excluded():
+    """Subject ids removed by split v3 (no reliable GT segmentation, docs/147 §15). Bundles built
+    under v2 still exist on disk labelled val/test, so the cohort filter must drop them here."""
+    import csv
+    with open(QC_EXCLUDE_CSV) as f:
+        return frozenset(r["id"] for r in csv.DictReader(f))
 
 
 def arms(dataset, subject=None):
