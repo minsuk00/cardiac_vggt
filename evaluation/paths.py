@@ -24,6 +24,7 @@ and ~15 tools/ scripts. Import standalone:
         for subj in paths.subjects("cmrx2024"):
             v = paths.recon("cmrx2024", subj, arm, "clean", 0)
 """
+import functools
 import json
 import os
 from pathlib import Path
@@ -118,6 +119,7 @@ def filter_by_split(dataset, subject_list, split):
 QC_EXCLUDE_CSV = EVAL_ROOT.parent / "training" / "splits" / "qc_exclude_cinema_acdc.csv"
 
 
+@functools.lru_cache(maxsize=None)
 def qc_excluded():
     """Subject ids removed by split v3 (no reliable GT segmentation, docs/147 §15). Bundles built
     under v2 still exist on disk labelled val/test, so the cohort filter must drop them here."""
