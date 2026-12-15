@@ -155,7 +155,10 @@ def load_arm(name, d, cache):
             s = t["subject"]
             if s not in rows:                                   # GT seg dropped by the scorer
                 continue
-            man = json.load(open(f"{BUNDLES}/{cohort}/out/{s}/manifest.json"))
+            mp = f"{BUNDLES}/{cohort}/out/{s}/manifest.json"
+            if not os.path.exists(mp):                          # split-v3 QC moved it (docs/147 §15); keep v2 n=180
+                mp = f"{BUNDLES}/{cohort}/_excluded_v3/{s}/manifest.json"
+            man = json.load(open(mp))
             lvtab = PL.lv_curve_rel(man["rel_path"])
             ref_pos = np.asarray(man["rhythm"]["ref_pos"], float)[:len(t["targets"])]
             g = np.asarray(rows[s]["arms"]["gt"]["lv_ml"], float)

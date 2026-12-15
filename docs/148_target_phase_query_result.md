@@ -34,11 +34,13 @@
 >     - Pvol's sweep curve shape is fixed by definition, so EF is all it gives.
 >     - Ptime3's sweep gives only a landmark-warped curve.
 >   - With VTC given up, Pvol wins over Ptime3.
-> - **Open:** whether P's slightly low EF slope (it under-reads high EF) is real. A second Pvol seed would
->   settle it. That is optional, because the PSNR and EDV gains are well outside the seed floor.
+> - **Second Pvol seed (2026-12-15, §8b): the EF-slope deficit is real but small.** Both Pvol seeds sit
+>   below both R seeds (Pvol 0.944/0.934 and 0.920/0.907 vs R 0.997/0.985 and 0.962/0.954, af60/hrv60).
+>   Seed-mean gap ≈ −0.05. Pvol seed1 is still better than R_rerun on everything else: PSNR +0.45 dB,
+>   NMAE −1.5 pp, |EDV| −2.0 ml, |ΔEF| −0.19 (n.s.).
 
-Status: final for the main eval and the counterfactual (all 10 Pvol tasks scored, 2026-12-14;
-`temp/p146/phase_cmp/final_cf10.json`). The Pvol second-seed eval is pending.
+Status: final (main eval, counterfactual 10/10, second Pvol seed). Files: `temp/p146/phase_cmp/final_cf10.json`,
+`final_s2.json`, `slope_boot_s2.json`.
 
 ## 1. Question and design
 Design: docs/145 §8b–8d. P = R (`latent/vote_train.sh ARM=R`, `--sample rand`, 30k steps) with one change:
@@ -289,9 +291,30 @@ Pvol's −1.6 pp EF bias is that shared ESV error left uncancelled. It is not a 
   landmark-warped curve.
 - With VTC given up, the arm with the best images, EDV and EF slope wins, and that is Pvol.
 
+### 8b. Second Pvol seed (Pvol_seed1, 2026-12-15)
+Same recipe, `--seed 1`, 30k steps on gl1712; same N=60 full eval (Task114, 180 subjects, 30/30 tasks).
+Last val PSNR (N=60) 30.32 vs 30.28 for Pvol. All numbers MEASURED, m60, paired subject bootstrap.
+
+| arm | slope af60 / hrv60 | bias af60 / hrv60 | \|ΔEF\| | heart PSNR | NMAE | EDV / ESV bias |
+|---|---|---|---|---|---|---|
+| R_rerun | 0.997 / 0.985 | +0.06 / −0.41 | 2.87 | 30.06 | 5.78 | +4.14 / +2.33 |
+| R_seed1 | 0.962 / 0.954 | −1.20 / −1.63 | 3.03 | 30.28 | 5.52 | −0.11 / +2.30 |
+| Pvol | 0.944 / 0.934 | −1.26 / −1.86 | 3.06 | 30.64 | 4.19 | +0.51 / +2.48 |
+| Pvol_seed1 | 0.920 / 0.907 | −0.43 / −1.12 | 2.68 | 30.51 | 4.23 | +0.21 / +1.20 |
+
+- Pvol_seed1 − R_rerun: PSNR +0.45 [0.36, 0.55], NMAE −1.55 [−1.84, −1.27], |EDV| −1.97 [−2.79, −1.20],
+  |ΔEF| −0.19 [−0.51, +0.11], slope −0.077 / −0.078 (CI excludes 0), |bias| +0.37 (n.s.) / +0.72.
+- Pvol_seed1 − R_seed1: slope −0.042 / −0.046 (CI excludes 0); |bias| −0.76 / −0.51 (better).
+- Rule (§6 items 1–4) for Pvol_seed1: fails 2_bias and 2_slope, passes the rest. Same pattern as Pvol.
+- **Verdict on the slope:** seed spread is 0.035 (R) and 0.024 (Pvol); seed-mean slopes are 0.980/0.970 (R)
+  vs 0.932/0.921 (Pvol). Both Pvol seeds are below both R seeds, so the ≈ −0.05 slope gap is real
+  (INFERENCE from two seeds per arm). In EF terms: Pvol under-reads high EF a little (§7c). EF bias and
+  |ΔEF| vary by seed and are not worse than R.
+- Analysis note: on 2026-12-15 split v3 (docs/147 §15, another branch) moved 17 test subjects' bundles to
+  `eval60_full/*/_excluded_v3`. `phase_compare.py` now falls back to that path, so this doc stays on v2
+  (n = 180). Re-running the old 5-arm compare reproduces `final_cf10.json` exactly.
+
 Open:
-- A second Pvol seed would settle the remaining EF-slope question (−0.02 vs R_seed1, −0.05 vs R_rerun). Judge
-  it against the R seed range, not a single R seed. It is optional, not run.
 - Item 5 (MIITT) is not tested.
 
 ## 9. Caveats
