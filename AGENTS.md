@@ -4,7 +4,7 @@ Guidance for Claude Code working in this repo.
 
 ## Project
 
-VGGT (Visual Geometry Grounded Transformer, CVPR 2025) adapted for **cardiac 4D MRI slice-to-volume reconstruction** on the pooled curated-v3 cohort (`training/splits/pooled_curated_v3.txt`, 628/84/163 train/val/test from ACDC, M&Ms and CMRxRecon 2023/2024/2025 = v2 minus 23 val/test subjects with no reliable GT segmentation; see `training/splits/README.md`). Results before 2026-12-15 use v2 (628/90/180).
+VGGT (Visual Geometry Grounded Transformer, CVPR 2025) adapted for **cardiac 4D MRI slice-to-volume reconstruction** on the pooled curated-v3 cohort (`training/splits/pooled_curated_v3.txt`, 628/84/163 train/val/test from ACDC, M&Ms and CMRxRecon 2023/2024/2025 = v2 minus 23 val/test subjects whose GT cine **CineMA-acdc** cannot segment reliably — the CineMA QC list, not Task114's; see `training/splits/README.md`). Results before 2026-12-15 use v2 (628/90/180).
 
 **Research goal:** real-time free-breathing cine — reconstruct the full 3D heart at any target cardiac phase from a few scattered single-frame-per-slice acquisitions. No real-time training data exists, so we **simulate** the sparse scattered acquisition from gated cine + motion aug and aim to generalize to true real-time cine. **Information contract:** the model may know only `z` per input slice — input cardiac `t` and respiratory `r` are unavailable (design stance, not fully implemented) — `docs/04`. Full statement: docs/65.
 
