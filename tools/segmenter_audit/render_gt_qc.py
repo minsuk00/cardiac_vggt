@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = "/home/minsukc/vggt/scratch/eval/_segmenter_audit"
-BUNDLES = "/home/minsukc/vggt-latent-fusion/temp/owned1/eval60_full"
+BUNDLES = "/home/minsukc/vggt/temp/owned1/eval60_full"
 OUT = f"{ROOT}/figs/gt_qc"
 PER_SHEET = 3
 COL = {1: "r", 2: "y", 3: "c"}

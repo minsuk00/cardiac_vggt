@@ -2,7 +2,7 @@
 # Goal's original final test: af60 + hrv60, rand mode, arms = 224 rand trunk, E1 rand, CardioStitch.
 # Outputs: temp/owned1/e2/af60rand_final (new dir).
 set -uo pipefail
-cd /home/minsukc/vggt-latent-fusion
+cd /home/minsukc/vggt
 PY=/home/minsukc/micromamba/envs/svr/bin/python
 SP=latent/scripts
 O=temp/owned1/e2/af60rand_final; LG=temp/owned1/logs

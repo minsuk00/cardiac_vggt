@@ -15,7 +15,7 @@ set -euo pipefail
 hostname
 cd /home/minsukc/vggt
 S=scratch/eval/_segmenter_audit
-SRC=/home/minsukc/vggt-latent-fusion/temp/owned1/vote_full/R/tasks
+SRC=/home/minsukc/vggt/temp/owned1/vote_full/R/tasks
 D=$S/seg_task114_voteR_gt
 for td in $SRC/*_af60_p*/; do
   t=$(basename $td)

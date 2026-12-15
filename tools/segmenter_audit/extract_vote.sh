@@ -5,7 +5,7 @@
 set -euo pipefail
 ARM=${1:-R}
 NS=${2:-"gt m1 m60"}
-SRC=/home/minsukc/vggt-latent-fusion/temp/owned1/vote_full/$ARM/tasks
+SRC=/home/minsukc/vggt/temp/owned1/vote_full/$ARM/tasks
 DST=/tmp/$USER/vote$ARM
 mkdir -p "$DST"
 for td in "$SRC"/*/; do

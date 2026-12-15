@@ -3,7 +3,7 @@
 #  (a) val EF/VTC at N=8,60 (latent.ef_eval_opt) -> temp/owned1/e2/ef_trunk518_s10000
 #  (b) af60/hrv60 rand-mode final test (latent.eval_af60_rand_opt, trunk arm only) -> temp/owned1/e2/af60rand_518
 set -uo pipefail
-cd /home/minsukc/vggt-latent-fusion
+cd /home/minsukc/vggt
 echo "[chain] $(hostname) $(date)"
 PY=/home/minsukc/micromamba/envs/svr/bin/python
 CK=temp/owned1/e2/trunk_opt_rand_s10000/best.pt; LG=temp/owned1/logs

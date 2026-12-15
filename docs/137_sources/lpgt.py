@@ -1,6 +1,6 @@
 import glob, json, os, numpy as np, nibabel as nib
 from scipy.ndimage import gaussian_filter
-R="/home/minsukc/vggt-latent-fusion"
+R="/home/minsukc/vggt"
 def xyz(p): return np.transpose(np.asarray(nib.load(p).dataobj, dtype=np.float32),(2,1,0))
 def psnr(v,gt,m,c):
     v=np.clip(v,0,None)*c; return float(10*np.log10(1/max(((v-gt)**2)[m].mean(),1e-10)))

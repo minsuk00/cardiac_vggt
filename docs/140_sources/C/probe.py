@@ -13,7 +13,7 @@ import glob, json, os, sys
 import numpy as np, nibabel as nib
 from scipy.stats import spearmanr
 
-ROOT = "/home/minsukc/vggt-latent-fusion"
+ROOT = "/home/minsukc/vggt"
 VE = f"{ROOT}/temp/owned1/vote_eval"
 ARM = sys.argv[1] if len(sys.argv) > 1 else "R"
 TSTEP = int(sys.argv[2]) if len(sys.argv) > 2 else 6

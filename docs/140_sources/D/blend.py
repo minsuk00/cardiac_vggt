@@ -1,7 +1,7 @@
 """Fixed GT-free blends of vote R and decode C2: global alpha*C2+(1-alpha)*R. L1 in GT FOV, relative to R."""
 import glob, os, sys
 import numpy as np, nibabel as nib
-ROOT = "/home/minsukc/vggt-latent-fusion/temp/owned1/vote_full"
+ROOT = "/home/minsukc/vggt/temp/owned1/vote_full"
 task, Ns, nt = sys.argv[1], sys.argv[2].split(","), int(sys.argv[3])
 A = [0, .25, .5, .75, 1]
 for N in Ns:

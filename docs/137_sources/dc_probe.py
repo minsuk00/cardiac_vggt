@@ -7,7 +7,7 @@ import glob, os, json, sys
 import numpy as np, nibabel as nib
 from scipy.stats import spearmanr
 
-R = "/home/minsukc/vggt-latent-fusion"
+R = "/home/minsukc/vggt"
 E = R + "/temp/owned1/e2/af60seq_final/ef_in"
 W = "/home/minsukc/vggt-writer/scratch/writer/ef_final/in"
 ld = lambda p: np.asarray(nib.load(p).dataobj, dtype=np.float32)

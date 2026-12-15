@@ -12,7 +12,7 @@ import json, os, sys
 import numpy as np, nibabel as nib
 from scipy.stats import spearmanr, rankdata
 
-ROOT = "/home/minsukc/vggt-latent-fusion/temp/owned1"
+ROOT = "/home/minsukc/vggt/temp/owned1"
 F = 60
 
 

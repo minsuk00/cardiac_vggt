@@ -15,7 +15,7 @@ import pandas as pd
 ARM = sys.argv[1] if len(sys.argv) > 1 else "R"
 ROOT = "/home/minsukc/vggt/scratch/eval/_segmenter_audit"
 SRC = f"/tmp/{os.environ['USER']}/vote{ARM}"
-BUNDLES = "/home/minsukc/vggt-latent-fusion/temp/owned1/eval60_full"
+BUNDLES = "/home/minsukc/vggt/temp/owned1/eval60_full"
 NS = tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else ("gt", "m60")
 
 rows = []
