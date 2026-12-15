@@ -6,7 +6,7 @@ import os
 import numpy as np
 from scipy.stats import wilcoxon
 
-E = "/home/minsukc/vggt-latent2/temp/owned1/e2"
+E = "/home/minsukc/vggt/temp/owned1/e2"
 for rh in ("af60", "hrv60"):
     P = {}
     for d, arms in ((f"{E}/af60seq_N1", ("trunk1",)), (f"{E}/af60seq_final", ("trunk8", "trunkall"))):
