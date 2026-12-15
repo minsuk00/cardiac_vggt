@@ -38,7 +38,7 @@ from latent.eval_vote import load_model, metrics, timed, warm_time
 F60 = 60
 SOURCES = ("acdc", "cmrx2023", "cmrx2024", "cmrx2025", "mnms")
 COHORTS = [f"{s}_{r}" for s in SOURCES for r in ("af60", "hrv60")]
-N_SUBJ = {"acdc": 21, "cmrx2023": 26, "cmrx2024": 38, "cmrx2025": 46, "mnms": 49}
+N_SUBJ = {"acdc": 21, "cmrx2023": 26, "cmrx2024": 32, "cmrx2025": 38, "mnms": 46}   # split v3 = 163 (v2: 38/46/49 = 180)
 DEF_ROOT = os.path.join(L.ROOT, "temp", "owned1", "eval60_full")
 
 

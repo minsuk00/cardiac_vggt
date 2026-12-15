@@ -30,6 +30,9 @@ def make_ds(cfg, split):
     for k in ("_target_", "split", "ef_val_sweep"):
         kw.pop(k, None)
     kw["defer_input_images"] = True
+    # The live split, not the VGGT ckpt's own (v2): cohort = split v3 for every new run (docs/147 §15).
+    kw["split_file"] = OmegaConf.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                   "training", "config", "default.yaml")).split_file
     common = OmegaConf.create({"img_size": 518, "patch_size": 14, "rescale": True,
                                "rescale_aug": False, "landscape_check": False,
                                "augs": {"scales": [1.0, 1.0]}})
