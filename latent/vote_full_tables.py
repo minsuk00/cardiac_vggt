@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """docs/138 §8 tables from the full-test N sweep (latent/eval_vote_full.py outputs).
 
-per_source : PSNR / hole / |dEF| / slope / VTC NMAE per model x rhythm x source x N, from <model>/summary.json.
+per_source : PSNR / hole / |dEF| / slope / VTC NMAE per model x rhythm x source x N, from <model>/summary_v3.json.
 paired     : per-bundle paired differences model - C2 (and L - R) per N, Wilcoxon. Unit = bundle
-             (180 subjects x af60/hrv60 = 360, not independent -> p is optimistic).
+             (split v3: 163 subjects x af60/hrv60 = 326, not independent -> p is optimistic).
 
     python -m latent.vote_full_tables --root temp/owned1/vote_full
 """
@@ -24,7 +24,7 @@ NS = ("m1", "m6", "m12", "m24", "m60")
 
 
 def per_source(root):
-    S = {m: json.load(open(os.path.join(root, m, "summary.json"))) for m in MODELS}
+    S = {m: json.load(open(os.path.join(root, m, "summary_v3.json"))) for m in MODELS}   # eval_vote_full merge, split v3
     for rh in ("af60", "hrv60"):
         srcs = sorted(S[MODELS[0]]["psnr"][rh]["per_source"])
         for src in ["all"] + srcs:

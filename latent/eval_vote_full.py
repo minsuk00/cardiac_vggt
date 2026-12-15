@@ -21,6 +21,7 @@ import gc
 import glob
 import json
 import os
+import sys
 import tempfile
 import time
 import uuid
@@ -34,6 +35,9 @@ import latent.train_trunk as TT
 from latent.ef_eval_seq import ref_window
 from latent.eval_af60_rand import P, rv
 from latent.eval_vote import load_model, metrics, timed, warm_time
+
+sys.path.insert(0, os.path.join(L.ROOT, "evaluation"))
+import paths                                                                      # noqa: E402
 
 F60 = 60
 SOURCES = ("acdc", "cmrx2023", "cmrx2024", "cmrx2025", "mnms")
@@ -171,8 +175,13 @@ def merge(a):
         if os.path.exists(rp):
             cohort = os.path.basename(td).rsplit("_p", 1)[0]
             rows += [dict(r, cohort=cohort, source=cohort.split("_")[0]) for r in json.load(open(rp))]
+    qc = paths.qc_excluded()        # split v3 (docs/147 §15): v2-era task dirs also hold the 17 excluded test subjects
+    recs = [r for r in recs if r["subject"] not in qc]
+    rows = [r for r in rows if r["subject"] not in qc]
     n_exp = 2 * sum(N_SUBJ.values())
     print(f"test jsons {len(recs)}/{n_exp}, EF rows {len(rows)}/{n_exp} (GT-seg drops are logged by the scorer)")
+    assert len(recs) == n_exp and len({(r["cohort"], r["subject"]) for r in recs}) == n_exp, \
+        "test jsons != v3 cohort (missing, or duplicated across task dirs: run v3 into a FRESH --out)"
     arms = sorted(recs[0]["mean"], key=lambda s: (s != "frame", int(s[1:]) if s[0] == "m" and s[1:].isdigit() else 0))
 
     def avg(rr):
@@ -191,7 +200,7 @@ def merge(a):
         out["ef"][rh] = {"all": {arm: ef_stats(es, arm) for arm in arms} if es else {},
                          "per_source": {s: {arm: ef_stats([r for r in es if r["source"] == s], arm) for arm in arms}
                                         for s in SOURCES if any(r["source"] == s for r in es)}}
-    json.dump(out, open(os.path.join(a.out, "summary.json"), "w"), indent=1)
+    json.dump(out, open(os.path.join(a.out, "summary_v3.json"), "w"), indent=1)   # summary.json = the v2-era n=180 merge
     for rh in out["psnr"]:
         print(f"\n== {rh}: n_test {out['psnr'][rh]['n']}")
         print(f"{'arm':7}{'PSNR':>7}{'hole':>7}{'|dEF|':>7}{'slope':>7}{'bias':>7}{'NMAE':>7}{'DiceED':>8}{'n_ef':>6}")

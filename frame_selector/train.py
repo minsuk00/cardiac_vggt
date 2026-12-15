@@ -118,7 +118,7 @@ def main():
                     help="weight of the heart-ROI attention loss -log(attention mass on heart tokens); "
                          "training only. 0 = plain B, 1.0 = B+ (the best run, docs/130)")
     ap.add_argument("--val-every", type=int, default=1000)
-    ap.add_argument("--n-val", type=int, default=90)
+    ap.add_argument("--n-val", type=int, default=84)   # = split v3 val size (v2: 90); more would repeat subjects
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
