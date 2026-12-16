@@ -19,10 +19,12 @@ if [ ! -f "$_T/envs/cinema/.weights_ok" ]; then
       [ -d "$_T/src/CineMA" ] || git clone -q https://github.com/mathpluscode/CineMA "$_T/src/CineMA" || exit 1
       git -C "$_T/src/CineMA" checkout -q c10daa1 || exit 1
       rm -rf "$_T/envs/cinema"
-      micromamba create -y -q -p "$_T/envs/cinema" python=3.11 pip -c conda-forge || exit 1
+      # Node-local package caches: ~/.condarc pins pkgs_dirs to $HOME (NFS), whose lock fails with
+      # "Stale file handle" when several nodes build at once (smoke jobs 1115547/8).
+      CONDA_PKGS_DIRS="$_T/mamba_pkgs" micromamba --no-rc create -y -q -p "$_T/envs/cinema" python=3.11 pip -c conda-forge || exit 1
       grep -v -e '^-e ' -e ' @ file://' -e '-cu12==' "$_PIN/pip_freeze.txt" > "$_T/cinema_freeze.txt" || exit 1
-      "$_T/envs/cinema/bin/pip" install -q -r "$_T/cinema_freeze.txt" || exit 1
-      (cd "$_T/src/CineMA" && "$_T/envs/cinema/bin/pip" install -q --no-deps -e .) || exit 1
+      PIP_CACHE_DIR="$_T/pip_cache" "$_T/envs/cinema/bin/pip" install -q -r "$_T/cinema_freeze.txt" || exit 1
+      (cd "$_T/src/CineMA" && PIP_CACHE_DIR="$_T/pip_cache" "$_T/envs/cinema/bin/pip" install -q --no-deps -e .) || exit 1
       "$CINEMA_PY" -c "import torch, cinema; assert torch.cuda.is_available()" || exit 1
       touch "$_T/envs/cinema/.ok_v2"
     fi
