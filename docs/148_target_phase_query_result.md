@@ -345,6 +345,31 @@ Output `temp/p146/miitt_P/rows.json`. MEASURED:
 Open:
 - None for this study. P has no per-beat output (item 6, accepted).
 
+### 8d. Is there a better φ normalisation? (3-agent debate, 2026-12-16)
+Questions (user): at equal φ_vol, do RV / atria / diastolic sub-phases line up across subjects; does the
+diastasis plateau (LV flat → many times share one φ) matter, and should φ be stretched there?
+Debaters: A physiology / label design, B ML identifiability, C skeptic; 2 rounds; read-only probes on gl1712.
+- **Diastasis is ~1 of 12 gated phases** (A, MEASURED on 898 curves: diastolic steps with LV change < 5 % SV,
+  mean 1.04 / subject; none in 333). Flat-diastole targets are **1.8 %** of the 21,600 test targets (C, MEASURED;
+  re-run by me, identical). There Pvol loses to Ptime3: −0.15 [−0.31, +0.01] / −0.25 [−0.40, −0.10] dB
+  (seed 0 / 1), still +0.69 dB over R_rerun; elsewhere Pvol leads Ptime3 by +0.1–0.2 (late diastole +0.19 /
+  +0.10, steep diastole +0.21 / +0.15). Whole-cycle cost ≈ 0.006 dB (INFERENCE: 1.8 % × ~0.3 dB), ~30× below
+  the 0.2 dB seed floor. EF cannot move: the sweep reads only ED (f = 1) and ES (f = 0).
+- **Within-subject vs cross-subject:** vol is the least injective label (B, MEASURED on 15 subjects:
+  dTarget/dφ CV 1.23 vs 0.28 for time2; whole-heart image keeps changing in diastasis at 0.5–0.9× the mean
+  rate) yet ranks best on PSNR, so cross-subject consistency of φ, not within-subject resolution, is what the
+  label ranking tracks (INFERENCE, 3 labels).
+- **RV:** at fixed φ_vol the cross-subject SD of the RV fill fraction is 0.135; an LV+RV volume label (bivol)
+  would cut it to 0.082 at an LV cost of 0.001 → 0.062 (A, MEASURED, 75 CMRx subjects). But no RV deficit
+  shows in existing outputs: RV Dice Pvol − R_rerun ≥ 0 in every cycle part, +0.014 [+0.005, +0.027] at ES in
+  the 33 subjects whose RV and LV end-systole differ; Pvol − Ptime3 ≈ 0 everywhere (C, MEASURED, Task114
+  label 3, 10,800 af60 targets).
+- **Fold:** vol runs backward (diastolic LV drop > 0.05 SV) in ~4 % of subjects (A / B, MEASURED).
+- **Consensus (all three, round 2): keep Pvol.** Optional cheap fix: make f monotone within each half
+  (cumulative max) for the ~4 % fold cases. No vol+arc arm (B withdrew it: 1.8 % share). No bivol retrain
+  unless an RV-mask PSNR check shows a deficit. Residual risk (INFERENCE, untested): real-time scans at low
+  heart rate have longer diastasis than 12-phase gated cine; that would show as late-diastole blur, not EF error.
+
 ## 9. Caveats
 - The matched query uses GT timing (and, for Pvol, the GT volume fraction).
 - The sweep has a +0.4 pp offset.
