@@ -2,6 +2,8 @@
 > - **DECISION (user, 2026-12-11, §10): use CineMA-acdc as the EF/volume segmenter from now on; no fine-tuning.**
 >   - Why: it ties Task114 on EF/VTC, is far closer to expert LV EDV/ESV under the eval's ROI crop, is crop-invariant, and is ~15× faster.
 >   - The original 2026-12-10 verdict below ("keep Task114") was based on EF only and on continuity with paper numbers. It is superseded.
+> - **Split v3 (§15, 2026-12-15, user decision):** `training/splits/pooled_curated_v3.txt` (628 / 84 / 163) = v2 minus the 23 subjects whose GT cine **CineMA-acdc** cannot segment (17 test §13b + 6 val §14; list `training/splits/qc_exclude_cinema_acdc.csv`). Dropped from every metric, PSNR included. v2 = every result before 2026-12-15.
+> - **Wired in and re-scored (§16, 2026-12-15/16, merged to main `b4a5ead`):** eval chain (`run_seg.sh` / `ef_dice.py`, default `SEG_CFG=cinema_acdc`) and training EF val (`ef_seg_backend: cinema`, `cardiac_phase_cinema_acdc.csv`) use CineMA; training stays bit-identical. Re-scored on v3: af12 + hrv12 (31 arms × 163) and the vote N sweep (R/L/C2 × 326), stored beside the Task114 files (`ef_cinema_acdc/`, `summary_v3_cinema_acdc.json`). af12 EF MAE: sel_B_roi_20k 4.22, diff1000 7.32, Fetal 8.75, CineVol 11.39 pp; ranking vs Task114 Spearman 0.97. **Not re-scored:** the 17 gated pooled `_ef/` arms (still Task114 / v2).
 > - **Every comparison arm re-scored with CineMA-acdc (§11, 2026-12-14); Task114 results untouched.**
 >   - **af12:** the LV ranking holds (Spearman 0.97; VGGT #1, Fetal +1.4 n.s.). RV flips: Fetal beats VGGT by 6.2 pp (p < .001).
 >   - **Vote arms:** the variant ranking does not transfer (Spearman LV 0.52, RV 0.01). R336/R518/R224i518/R224s518/R336_seed1 beat R on LV under both segmenters. On RV only L does; the other RV wins over R are Task114-only.
@@ -620,6 +622,13 @@ The conclusions do not depend on which list is used. The Task114 list already re
 - Rhythm cohorts: `sbatch/rhythm24_seg.sh` (now `SEG_CFG`-aware) on af12 (16 arms) and hrv12 (15 arms) → `metric_results/test/<src>_<rhythm>/ef_cinema_acdc/<arm>.json`, masks in `scratch/eval/_rhythm24_segs_cinema_acdc/`. 31 × 163 subjects. Table: `python tools/rhythm24_ef_table.py <rhythm> --ef ef_cinema_acdc` (the Task114 lv_vanish fill is skipped for CineMA).
 - Vote N sweep (docs/138 §8): `latent/scripts/vote_full_reseg.sh` re-segments the stored dumps (QC-excluded subjects dropped by `latent/scripts/ef_in_v3.py`), then `python -m latent.eval_vote_full merge --out <model> --ef ef_cinema_acdc` → `summary_v3_cinema_acdc.json`. R/L/C2 326/326 each.
 - Not re-run: the gated pooled `_ef/` files (17 older arms) — not used by current tables; Task114 results stay where they were.
+- Fixes found while running (all on main):
+  - `cinema_env.sh`: the first smoke run failed on 5/10 tasks with `libmamba ... LockFile ... Stale file handle` — `~/.condarc` pins `pkgs_dirs` to `$HOME` (NFS) and several nodes built the env at once. The build now uses `micromamba --no-rc` with `CONDA_PKGS_DIRS` and `PIP_CACHE_DIR` under node-local `/tmp/$USER` (`77454ba`). Env build ≈ 7 min per node, then ≈ 0.2 s per volume on an L40S.
+  - `latent/eval_vote_full.py merge` asserts that every task dir has `<ef>/rows.json` (a merge before all tasks finished would otherwise write a partial summary silently).
+  - `tools/rhythm24_ef_table.py --ef ef_cinema_acdc` skips the lv_vanish EF fill, whose saved masks are Task114.
+  - The svr env had lost the repo's editable install (`import training` worked only from the repo root); re-installed with `pip install --no-deps -e .` from main (2026-12-16).
+  - `sbatch/rhythm24_seg.sh`: non-SLURM `REPO` fallback pointed at the old `vggt-afsim` worktree → main.
+- Open: `latent/vote_full_tables.py` (docs/138 per-source / paired tables) still reads the Task114 `summary_v3.json`; give it the CineMA summary before regenerating those tables. Pointers to §16 were added at the top of docs/119, 123, 130 and 138.
 
 af12 / hrv12, EF MAE pp (bias), n = 163:
 

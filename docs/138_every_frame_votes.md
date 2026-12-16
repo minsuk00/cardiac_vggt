@@ -1,6 +1,7 @@
 # 138 — "Every frame votes": gating-free multi-frame CardioStitch as a confidence-weighted splat of real pixels
 
 > **TL;DR & takeaway** (2026-10-16 → 10-20)
+> - **⚠️ 2026-12-16: §8 EF numbers are Task114 (v2 n = 180; `summary_v3.json` = Task114 on v3 n = 326). CineMA-acdc on v3: `temp/owned1/vote_full/{R,L,C2}/summary_v3_cinema_acdc.json`, docs/147 §16 — |dEF| m60 R 3.60 / L 3.12 / C2 3.37, m1 R 15.2 / L 24.8 / C2 5.47 pp. `latent/vote_full_tables.py` still reads the Task114 `summary_v3.json`.**
 > - **⚠️ 2026-11-02 (docs/143 §6.4): a second training seed of R moves |ΔEF| by 0.1–2.0 pp. Arm margins against R
 >   below that size (e.g. L − R at N = 60) are not established; the p-values here cover test subjects, not seeds.**
 > - **It works (full test, §8: 180 subjects × af60/hrv60, every frame a target, N = 1/6/12/24/60).** A volume

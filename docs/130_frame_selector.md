@@ -1,6 +1,7 @@
 # 130 — Per-slice frame selector in front of frozen diff1000
 
 > **TL;DR & takeaway** (2026-10-02)
+> - **⚠️ 2026-12-16: EF numbers here are Task114 on split v2 (n = 180). The sel_* arms were re-scored with CineMA-acdc on split v3 (n = 163) in docs/147 §16: af12 EF MAE sel_B_roi_20k 4.22, sel_oracle 3.78, diff1000 7.32 pp (hrv12 3.57 / 3.36 / 7.29).**
 > - **Idea.** diff1000 receives one frame per slice, drawn at a random cardiac phase. A small learned **frame selector** picks, for every slice, the frame whose phase best matches the target phase. It reads only diff1000's own frozen DINO tokens. diff1000 is not retrained.
 > - **Ceiling.** A perfect (oracle) selector is worth +1.7 / +1.8 dB PSNR and cuts EF MAE from 7.5 / 7.9 to 4.2 pp (af12 / hrv12 test, n=180 each).
 > - **What made it learn.** The plain selector stayed at chance: DINO tokens mostly encode static anatomy, and the heart is a small part of the slice. Four fixes got it learning:
