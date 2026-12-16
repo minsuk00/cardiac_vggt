@@ -169,6 +169,8 @@ def ef_stats(rows, arm):
 def merge(a):
     tds = sorted(glob.glob(os.path.join(a.out, "tasks", "*_p*")))
     recs, rows = [], []
+    miss = [td for td in tds if not os.path.exists(f"{td}/{a.ef}/rows.json")]
+    assert not miss, f"{len(miss)} task dirs have no {a.ef}/rows.json (unscored): {miss[:3]}"
     for td in tds:
         recs += [json.load(open(p)) for p in sorted(glob.glob(f"{td}/test/*.json"))]
         rp = f"{td}/{a.ef}/rows.json"

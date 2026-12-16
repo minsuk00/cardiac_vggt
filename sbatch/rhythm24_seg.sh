@@ -16,10 +16,10 @@
 #SBATCH --open-mode=append
 
 # ============================================================================================
-# EF / Dice chain (ef_dice dump -> nnU-Net 3d_fullres -> ef_dice score) on a 24-frame rhythm arm.
+# EF / Dice chain (ef_dice dump -> run_seg.sh [SEG_CFG] -> ef_dice score) on a rhythm arm.
 #
 #   STAGE=gt    5 tasks  (--array=0-4): GT only, one per source cohort. Fills the per-subject
-#               seg_gt_3d_fullres/ cache. RUN THIS FIRST and let it finish: five method jobs
+#               seg_gt_<SEG_CFG>/ cache. RUN THIS FIRST and let it finish: five method jobs
 #               started against a cold cache would each re-segment the GT and race on the cache.
 #   STAGE=pred  25 tasks (--array=0-24%10): 5 methods x 5 source cohorts, reusing the GT cache.
 #               NEEDS sbatch/rhythm24_metrics.sh FIRST: ef_dice segments the SCORED cine_* volumes
