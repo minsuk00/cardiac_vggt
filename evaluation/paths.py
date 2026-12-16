@@ -24,6 +24,7 @@ and ~15 tools/ scripts. Import standalone:
         for subj in paths.subjects("cmrx2024"):
             v = paths.recon("cmrx2024", subj, arm, "clean", 0)
 """
+import functools
 import json
 import os
 from pathlib import Path
@@ -109,8 +110,22 @@ def filter_by_split(dataset, subject_list, split):
         # missing one means a hand-made or pre-split bundle and must be dropped, not trusted.
         if m.get("split") != split:
             dropped.append((s, f"built for split '{m.get('split')}'")); continue
+        if s in qc_excluded():
+            dropped.append((s, "GT-QC excluded (split v3, docs/147 §15)")); continue
         keep.append(s)
     return keep, dropped
+
+
+QC_EXCLUDE_CSV = EVAL_ROOT.parent / "training" / "splits" / "qc_exclude_cinema_acdc.csv"
+
+
+@functools.lru_cache(maxsize=None)
+def qc_excluded():
+    """Subject ids removed by split v3 (no reliable GT segmentation, docs/147 §15). Bundles built
+    under v2 still exist on disk labelled val/test, so the cohort filter must drop them here."""
+    import csv
+    with open(QC_EXCLUDE_CSV) as f:
+        return frozenset(r["id"] for r in csv.DictReader(f))
 
 
 def arms(dataset, subject=None):
@@ -322,11 +337,20 @@ def summary(dataset, arm, split):
     return RESULTS / split / dataset / f"{arm}.json"
 
 
-def ef_summary(arm, split):
+# The EF/volume segmenter (docs/147 §10: CineMA-acdc from 2026-12-11). Read by ef_dice.py and
+# run_seg.sh through the same SEG_CFG variable; "2d"/"3d_fullres" = the legacy nnU-Net Task114.
+EF_SEG = os.environ.get("SEG_CFG", "cinema_acdc")
+TASK114_CONFIGS = ("2d", "3d_fullres")
+
+
+def ef_summary(arm, split, seg=None):
     """The EF/Dice chain's output for one arm (ef_dice.py score; ALL cohorts in one file —
     the chain runs cross-cohort around a single nnU-Net call). src/score/aggregate.py reads
-    this to fold the biventricular block into each dataset's summary. Split-keyed like summary()."""
-    return RESULTS / split / "_ef" / f"{arm}.json"
+    this to fold the biventricular block into each dataset's summary. Split-keyed like summary().
+    Segmenter-keyed too: Task114 results keep the historical `_ef/`, any other segmenter writes
+    `_ef_<seg>/`, so a per-cohort merge can never mix two segmenters in one file."""
+    seg = seg or EF_SEG
+    return RESULTS / split / ("_ef" if seg in TASK114_CONFIGS else f"_ef_{seg}") / f"{arm}.json"
 
 
 def legacy_summary(dataset, arm):

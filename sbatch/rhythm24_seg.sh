@@ -1,7 +1,8 @@
 #!/bin/bash
-#SBATCH --account=jjparkcv98
-#SBATCH --partition=spgpu
+#SBATCH --account=jjparkcv_owned1
+#SBATCH --partition=spgpu2
 #SBATCH --gres=gpu:1
+#SBATCH --gpu_cmode=shared
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=5
@@ -15,18 +16,20 @@
 #SBATCH --open-mode=append
 
 # ============================================================================================
-# EF / Dice chain (ef_dice dump -> nnU-Net 3d_fullres -> ef_dice score) on a 24-frame rhythm arm.
+# EF / Dice chain (ef_dice dump -> run_seg.sh [SEG_CFG] -> ef_dice score) on a rhythm arm.
 #
 #   STAGE=gt    5 tasks  (--array=0-4): GT only, one per source cohort. Fills the per-subject
-#               seg_gt_3d_fullres/ cache. RUN THIS FIRST and let it finish: five method jobs
+#               seg_gt_<SEG_CFG>/ cache. RUN THIS FIRST and let it finish: five method jobs
 #               started against a cold cache would each re-segment the GT and race on the cache.
 #   STAGE=pred  25 tasks (--array=0-24%10): 5 methods x 5 source cohorts, reusing the GT cache.
 #               NEEDS sbatch/rhythm24_metrics.sh FIRST: ef_dice segments the SCORED cine_* volumes
 #               (the exact gauge/pose/PSF treatment image_metrics scored), not the raw recons, and
 #               skips any subject that has none.
 #
-# SEG_CFG is pinned to 3d_fullres here rather than inherited from a default. A40 / 5 CPUs / 48 GB =
-# the benchmark's nnU-Net config (docs/101 s2.4a). Measured 4.0 s/volume (5 folds + mirror TTA).
+# SEG_CFG defaults to cinema_acdc (docs/147 §16); results go to <cohort>/ef_cinema_acdc/ and masks to
+# _rhythm24_segs_cinema_acdc/, so they never overwrite the Task114 ones. SEG_CFG=3d_fullres reproduces
+# the Task114 runs (<cohort>/ef/, _rhythm24_segs/; 4.0 s/volume, docs/101 s2.4a). CineMA ~0.33 s/volume.
+# ARM is any rhythm suffix (af12, hrv12, af24, ...); METHOD_LIST sets the arms.
 #
 #   sbatch --array=0-4      --export=ALL,ARM=af24,STAGE=gt   sbatch/rhythm24_seg.sh
 #   sbatch --array=0-24%10  --export=ALL,ARM=af24,STAGE=pred sbatch/rhythm24_seg.sh
@@ -34,7 +37,8 @@
 set -euo pipefail
 REPO=${REPO:-${SLURM_SUBMIT_DIR:-/home/minsukc/vggt-afsim}}
 cd "$REPO"
-export SPLIT=${SPLIT:-test} SEG_CFG=3d_fullres
+export SPLIT=${SPLIT:-test} SEG_CFG=${SEG_CFG:-cinema_acdc}
+case "$SEG_CFG" in 2d|3d_fullres) SFX="" ;; *) SFX="_$SEG_CFG" ;; esac
 PY=/home/minsukc/micromamba/envs/svr/bin/python
 
 ARM=${ARM:-af24}
@@ -59,7 +63,7 @@ fi
 # Git-tracked beside the cohort's image-metric summaries: metric_results/<split>/<cohort>/ef/<method>.json
 # (NOT test/_ef/<method>.json, the main campaign's cross-cohort file). Pre-2026-09-23 runs wrote
 # temp/rhythm24_ef/<ARM>/<method>__<cohort>.json.
-OUT="$REPO/evaluation/metric_results/$SPLIT/${DS}/ef/${TAG}.json"
+OUT="$REPO/evaluation/metric_results/$SPLIT/${DS}/ef${SFX}/${TAG}.json"
 WORK=/tmp/rhythm24_seg_${USER}_${SLURM_JOB_ID:-local}_${IDX}
 echo "=== task $IDX  stage=$STAGE  $TAG  $DS  SEG_CFG=$SEG_CFG  gpu=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1) ==="
 echo "out: $OUT"
@@ -84,7 +88,7 @@ t2=$(date +%s); echo "[timing] seg: $((t2-t1))s"
 # costs a full re-segmentation. Masks are uint8 and compress to a few KB each. ef_manifest.json
 # maps the sidx in each file name back to (cohort, subject). Copied BEFORE score, so a scoring
 # failure does not lose them either.
-KEEP="$REPO/scratch/eval/_rhythm24_segs/$ARM/${TAG}__${DS}"
+KEEP="$REPO/scratch/eval/_rhythm24_segs${SFX}/$ARM/${TAG}__${DS}"
 if ls "$WORK/seg"/*.nii.gz >/dev/null 2>&1; then
   mkdir -p "$KEEP" && cp "$WORK/seg"/*.nii.gz "$WORK/seg"/nnunet_config "$WORK/in/ef_manifest.json" "$KEEP"/ \
     && echo "kept $(ls "$KEEP" | grep -c nii.gz) seg masks -> $KEEP"

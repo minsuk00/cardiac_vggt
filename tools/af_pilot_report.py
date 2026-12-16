@@ -141,7 +141,7 @@ def read_ef(split, arm):
     NOTE the _ef json is SHARED with the live campaign and merges per cohort, so it also holds
     the published rows — filter to the cohorts asked for and never rewrite this file by hand.
     """
-    p = os.path.join(ROOT, "evaluation", "metric_results", split, "_ef", f"{arm}.json")
+    p = str(paths.ef_summary(arm, split))   # segmenter-keyed (SEG_CFG, docs/147 §16)
     if not os.path.isfile(p):
         return None
     d = json.load(open(p))

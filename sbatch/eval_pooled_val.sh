@@ -74,7 +74,7 @@ split_file_for() {
   case "$1" in
     miitt) echo "$REPO/training/splits/miitt_eval.txt" ;;
     ocmr)  echo "$REPO/training/splits/ocmr_eval.txt" ;;
-    *)     echo "${SPLIT_FILE:-$REPO/training/splits/pooled_curated_v2.txt}" ;;
+    *)     echo "${SPLIT_FILE:-$REPO/training/splits/pooled_curated_v3.txt}" ;;
   esac
 }
 

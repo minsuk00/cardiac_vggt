@@ -581,3 +581,57 @@ The conclusions do not depend on which list is used. The Task114 list already re
 **CineMA vs Task114 reference on the 84 kept:** LV EF +1.6 pp mean, 4.6 pp mean |diff|; same ED phase 92 %, same ES phase 68 % (ES differs by ±1 frame in 21 of the 27). So switching the val reference changes which phase is reconstructed for ES in a third of subjects, mostly by one frame.
 
 **Not done (needs a go):** wiring this into training (`ef_eval.py` CineMA backend + `cardiac_phase_csv` pointing at the QC'd file). The CSV stays under `_segmenter_audit/results/` until then.
+
+## 15. Split v3: drop the QC-excluded subjects from every metric (2026-12-15, user decision)
+
+**Decision.** The 23 subjects of §13b (17 test) and §14 (6 val) are removed from the split itself, not only from EF. Every reported metric (PSNR, breathing, EF, VTC) then uses one cohort, and nothing downstream needs its own exclusion logic.
+- `training/splits/pooled_curated_v3.txt` = v2 minus those 23, train unchanged: **628 / 84 / 163**. Built by `tools/build_curated_split_v3.py`, which asserts each id is in the section the list says and the totals.
+- `training/splits/qc_exclude_cinema_acdc.csv` = the list (id, section, failure, verified_by), now in git.
+- Live pointers switched to v3: `training/config/default.yaml` `split_file`, `sbatch/train_final_518.sh`, `sbatch/eval_pooled_val.sh` default, `evaluation/src/engine/build_inputs/pooled.py` `DEFAULT_SPLIT_FILE`. `dataset_name` stays `curated898` (log-dir names and the requeue parser depend on it).
+- **v2 is kept.** Every result before 2026-12-15 is n = 90 val / 180 test. Existing eval bundles were built from v2 (180 test) and are not rebuilt. Every eval consumer picks its cohort from the bundles' manifest split, not the split file, so the exclusion is enforced in `evaluation/paths.py` `filter_by_split` (drops the ids in `qc_exclude_cinema_acdc.csv`; used by run_vggt, run_baselines, score/run, ef_dice, aggregate and ~10 tools) and in `latent/vote_full_tables.py` `load`. Measured: 84 val / 163 test over the five pooled sources, 163 per rhythm cohort, MIITT/OCMR unchanged. The engines therefore no longer reconstruct or score the 23 either; there is no off switch.
+- **Bundles archived (2026-12-15).** Many latent/analysis scripts list subjects straight from disk (`glob`/`listdir` of `out/`), and latent val inherited v2 from the VGGT ckpt's run config, so a code filter alone left leaks (motion EPE, dice floors, vote summaries, eval60 probe). The 23 subjects' bundle dirs were therefore MOVED (rename, same filesystem, nothing deleted) from every real `<cohort>/out/<id>` to `<cohort>/_excluded_v3/<id>`: 289 dirs in 54 cohorts across `scratch/eval/*`, `temp/owned1/eval60_full/*`, `scratch/interp/eval60/*_*60` (symlinked cohort aliases and `_superseded_*` cohorts skipped). List: `scratch/eval/_segmenter_audit/results/v3_archive_moves.txt` (original paths; revert = move each back). Measured after: pooled manifests 84 val / 163 test; every rhythm/OOD cohort 163; eval60_full af60/hrv60 163 each; eval60 probe 36.
+- Code that asserted v2 counts updated: `latent/eval_vote_full.py` `N_SUBJ` (163), `latent/eval_vote.py` (36 probe bundles). `frame_selector/train.py` `make_ds` (used by latent/writer/frame_selector training and val) now takes `split_file` from the live `default.yaml`, not from the VGGT ckpt's run config.
+- Latent vote merge (`latent/eval_vote_full.py merge`) drops the excluded ids from the v2-era task outputs, asserts exactly 326 (163 × af60/hrv60, no duplicates), and writes `summary_v3.json` next to the untouched v2 `summary.json`; `vote_full_tables.per_source` reads `summary_v3.json`. Re-merged for R / L / C2: 326/326 each. These EF columns are still Task114 until the CineMA switch. New v3 runs of `eval_vote_full` must use a FRESH `--out` (task sharding and `sidx` changed with the counts). `frame_selector --n-val` default 84.
+- Also on v3: `sbatch/train_dangi_baseline.sh` (Dangi model selection), and `evaluation/src/score/ef_dice.py score` re-applies `qc_excluded()` to the dump's subject list, so re-scoring a pre-v3 dump or seg dir (e.g. re-segmenting old dumps with CineMA) yields the v3 cohort. Scripts that glob `out/` with no code filter (motion EPE, `dice_floors`, latent probes) are v3 only while the archived bundles stay archived.
+- **Reproducing a v2 number** (n = 90/180): check out `412df34` (main before this change) AND move the archived bundles back.
+- Training runs on v3 have a different val set (84), so their val numbers are not comparable with v2 runs.
+
+## 16. Eval + training EF switched to CineMA-acdc (2026-12-15)
+
+**Eval chain.** `evaluation/src/engine/run_seg.sh` now defaults to `SEG_CFG=cinema_acdc`: it sources `evaluation/src/engine/cinema_env.sh` (builds the disposable /tmp env from the §7 freeze on first use, verifies the `acdc_sax_0` weights' sha256 against the persisted copy) and runs `evaluation/src/engine/seg_cinema.py`, a port of `tools/segmenter_audit/run_cinema.py` (acdc, seed 0, zflip, crop centred on each subject's `mask_heart_pad10`, looked up in `evaluation/volumes`, then `temp/owned1/eval60_full`, then `scratch/interp/eval60`). `SEG_CFG=2d|3d_fullres` still runs Task114. `ef_dice.py` takes the same variable (via `paths.EF_SEG`), so the GT seg cache (`seg_gt_cinema_acdc/`) and the stamp check stay segmenter-matched. `paths.ef_summary` is now segmenter-keyed: CineMA results go to `metric_results/<split>/_ef_cinema_acdc/`, Task114 stays in `_ef/`, so a per-cohort merge can never mix segmenters. The merge also refuses to keep a cohort whose old per-subject rows contain a §15-excluded id. Baseline-internal nnU-Net calls (`fetal4d_gate.py`, `baselines/fetal_cmr_4d/recon_ef.py`) are part of those methods and are unchanged.
+- Port check: on one A40 node, `seg_cinema.segment` and the audit `run_cinema.segment` gave bit-identical labels and crop boxes on 6 af12 volumes (GT + VGGT, 3 cohorts), and repeated runs were identical. Against the stored audit segs made on another node, 7/72 were identical and 65 differed in at most 1.7e-5 of voxels (run-to-run GPU numerics between nodes, not the protocol). Jobs 1080987, 1081184; script `temp/ab_port_cinema.py`.
+
+**In-training EF val.** `logging.ef_seg_backend: cinema` (new backend in `training/monitor/ef_eval.py`: the same `seg_cinema.py` via subprocess, LV label 1) and `cardiac_phase_csv: scratch/data/whs/cardiac_phase_cinema_acdc.csv` (= §14's `valgt_cardiac_phase_cinema_qc.csv`; 84/84 v3 val subjects present, all `seg_flag=ok`; its `T114_*` columns equal the old table's ED/ES for 84/84, so the phase indexing is unchanged). CineMA needs the crop centre, so on EF epochs the monitor also writes each subject's `heart_roi_canonical` as `<subject>_roi.nii.gz` next to the volumes. `sbatch/train_final_518.sh` builds the env once at job start, in a subshell. All of it runs only on val EF epochs; the training step is untouched. Note the val ED/ES targets change for 32/84 subjects (ED differs for 7, ES for 27; CineMA vs Task114 phase picks), so val EF/per-phase numbers from runs before this are not comparable.
+
+**Review follow-ups** (2 verifier agents × 2 rounds; commits `1e90101`, `cbc7fb8`):
+- Latent probes whose dumps use a canonical or own ROI (`latent/ef_eval.py`, `latent/eval_miitt_rt.py`, `latent/scripts/e518_chain.sh`) are pinned to `SEG_CFG=3d_fullres`: `seg_cinema.py` cannot find a `mask_heart_pad10` for them.
+- `ef_dice.py` stamps `seg_config` in each summary and refuses to merge into a file written by another segmenter.
+- `run_fetal4d.sh` GT-ED roll cache defaults to `cinema_acdc`.
+- `aggregate.py` warns on stderr when only a Task114 `_ef/` file exists for an arm.
+- `tools/af_pilot_report.py` and `tools/fetal_failure_modes.py` read through `paths.ef_summary`.
+- `cinema_env.sh`: build under `flock` (parallel jobs), explicit `|| exit 1` per build step (errexit is off left of `||`), weight sha checked once (`.weights_ok`), then `HF_HUB_OFFLINE=1`.
+- Training monitor: a missing `heart_roi_canonical` logs a warning and skips that subject instead of failing the EF epoch.
+
+**End-to-end check of the training path** (job 1114777, spgpu2; `temp/e2e_ef_cinema.py 8`): the first 8 v3 val subjects' GT ED/ES volumes go through the real val dataloader, `save_pred_volume` + `save_pred_roi` (canonical 1.4 mm, native z) and `segment("cinema")`. EF vs the reference CSV: slope 1.00, Spearman 1.00, MAE 0.86 pp, 0 skipped (the residual is the canonical resample vs the native frames the CSV was made from). This confirms the z-order, the ROI geometry and offline weight loading. `pytest tests/`: 369 passed.
+
+**Existing results.** `qc_excl_af12.csv` (§13c) already is the v3 test cohort (n = 163). `qc_excl_vote_arms.csv` has n = 324, not 326, because the audit also drops MNMs_C2J0K3 (§1); v3 keeps it. The latent vote tables (`temp/owned1/vote_full/*/summary_v3.json`, docs/138) are v3 (n = 326) but their EF is Task114 (`ef_seg/nnunet_config = 3d_fullres`). Everything under `evaluation/metric_results/*/_ef/` is Task114 on v2 and needs a CineMA re-run.
+
+**Re-score on v3 + CineMA (2026-12-16; spgpu2, jobs 1115547/8 + 1115635/6 GT, 1115806/7 pred, 1115549 + 1115808 vote).**
+- Rhythm cohorts: `sbatch/rhythm24_seg.sh` (now `SEG_CFG`-aware) on af12 (16 arms) and hrv12 (15 arms) → `metric_results/test/<src>_<rhythm>/ef_cinema_acdc/<arm>.json`, masks in `scratch/eval/_rhythm24_segs_cinema_acdc/`. 31 × 163 subjects. Table: `python tools/rhythm24_ef_table.py <rhythm> --ef ef_cinema_acdc` (the Task114 lv_vanish fill is skipped for CineMA).
+- Vote N sweep (docs/138 §8): `latent/scripts/vote_full_reseg.sh` re-segments the stored dumps (QC-excluded subjects dropped by `latent/scripts/ef_in_v3.py`), then `python -m latent.eval_vote_full merge --out <model> --ef ef_cinema_acdc` → `summary_v3_cinema_acdc.json`. R/L/C2 326/326 each.
+- Not re-run: the gated pooled `_ef/` files (17 older arms) — not used by current tables; Task114 results stay where they were.
+
+af12 / hrv12, EF MAE pp (bias), n = 163:
+
+| method | af12 | hrv12 |
+|---|---|---|
+| fetal_cmr_4d | 8.75 (−6.6) | 6.34 (−4.3) |
+| cinevol_masked | 11.39 (−10.0) | 5.98 (−4.7) |
+| VGGT diff1000 | 7.32 (−5.9) | 7.29 (−6.6) |
+| VGGT diff1000_sel_B_roi_20k | 4.22 (+0.6) | 3.57 (−0.1) |
+| sel_oracle | 3.78 (+0.9) | 3.36 (+0.9) |
+| SVR baselines, hw0, nogather | 37–45 | 38–45 |
+
+Vote |dEF| pp, af60+hrv60 (n = 326): m60 R 3.60 / L 3.12 / C2 3.37; m1 R 15.2 / L 24.8 / C2 5.47.
+
+**Verification** (independent agent, computed): every file 163 unique subjects, no excluded ids, `seg_config = cinema_acdc`, GT EF identical across arms. Against the audit's independent CineMA run (11 overlapping af12 arms, 1793 pairs): 90 % bit-identical, LV EF max diff 0.66 pp, per-arm MAE within 0.008 pp, same ranking. Vote rows reproduce the audit to ≤ 0.39 pp (the audit's 324 vs 326 = MNMs_C2J0K3). Task114 → CineMA changes GT EF per subject (mean +0.6, SD 6.1 pp, 26/326 > 10 pp), but method ranking by EF MAE holds (Spearman 0.97 af12, 0.96 hrv12); diff1000 7.33 → 7.32, fetal 8.62 → 8.75 on af12.

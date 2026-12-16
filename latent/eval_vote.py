@@ -109,7 +109,7 @@ def test(a, pred, cfg, dev):
     efd = os.path.join(a.out, "ef_in"); os.makedirs(efd, exist_ok=True)
     allsd = sorted(d for d in glob.glob(os.path.join(L.ROOT, "scratch", "interp", "eval60", "*_*60", "out", "*"))
                    if os.path.exists(f"{d}/manifest.json"))
-    assert len(allsd) == 40, len(allsd)
+    assert len(allsd) == 36, len(allsd)          # 20 probe subjects x af60/hrv60, minus 2 split-v3 exclusions
     for sd in sdirs:
         sidx = allsd.index(sd)
         ds, subj = sd.split("/")[-3], sd.split("/")[-1]
@@ -206,7 +206,7 @@ def val(a, pred, cfg, dev):
 
 def finalize(a):
     recs = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(a.out, "test", "*", "*.json")))]
-    assert len(recs) == 40, f"{len(recs)} test bundle jsons"
+    assert len(recs) == 36, f"{len(recs)} test bundle jsons"
     efd = os.path.join(a.out, "ef_in")
     manifest = [{"cohort": r["cohort"], "subject": r["subject"], "sidx": r["sidx"], "T": len(r["targets"]),
                  "targets": r["targets"], "arms": ["gt"] + sorted(r["mean"]), "gt_cached": False} for r in recs]

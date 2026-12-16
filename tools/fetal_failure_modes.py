@@ -163,11 +163,11 @@ def main():
     ap.add_argument("--cohorts", nargs="+", default=None,
                     help="default: every non-rhythm cohort in the test _ef files (the live campaign)")
     ap.add_argument("--ef-dir", default=None,
-                    help="dir holding <arm>.json EF files (default evaluation/metric_results/test/_ef)")
+                    help="dir holding <arm>.json EF files (default paths.ef_summary's dir for SEG_CFG: test/_ef_cinema_acdc, Task114 test/_ef)")
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
 
-    efdir = args.ef_dir or os.path.join(ROOT, "evaluation", "metric_results", "test", "_ef")
+    efdir = args.ef_dir or str(paths.ef_summary(FETAL, "test").parent)   # segmenter-keyed (SEG_CFG)
     fet = ef_rows(os.path.join(efdir, f"{FETAL}.json"))
     vgg = ef_rows(os.path.join(efdir, f"{args.vggt}.json"))
     keys = sorted(set(fet) & set(vgg))

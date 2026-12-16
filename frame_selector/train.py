@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Train the per-slice frame selector (docs/130). No CardioStitch in the loop.
 
-Train = pooled_curated_v2 [train] (628), model selection = [val] (90, fixed seeded episodes).
+Train = pooled_curated [train] (628), model selection = [val] (v3: 84, v2: 90; fixed seeded episodes).
 Episodes = gated cine + continuous frame-wise breathing, generated on the fly on the GPU
 (frame_selector/data.py). Features = CardioStitch's own frozen patch embedding at 518.
 
@@ -30,6 +30,9 @@ def make_ds(cfg, split):
     for k in ("_target_", "split", "ef_val_sweep"):
         kw.pop(k, None)
     kw["defer_input_images"] = True
+    # The live split, not the VGGT ckpt's own (v2): cohort = split v3 for every new run (docs/147 §15).
+    kw["split_file"] = OmegaConf.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                   "training", "config", "default.yaml")).split_file
     common = OmegaConf.create({"img_size": 518, "patch_size": 14, "rescale": True,
                                "rescale_aug": False, "landscape_check": False,
                                "augs": {"scales": [1.0, 1.0]}})
@@ -115,7 +118,7 @@ def main():
                     help="weight of the heart-ROI attention loss -log(attention mass on heart tokens); "
                          "training only. 0 = plain B, 1.0 = B+ (the best run, docs/130)")
     ap.add_argument("--val-every", type=int, default=1000)
-    ap.add_argument("--n-val", type=int, default=90)
+    ap.add_argument("--n-val", type=int, default=84)   # = split v3 val size (v2: 90); more would repeat subjects
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
