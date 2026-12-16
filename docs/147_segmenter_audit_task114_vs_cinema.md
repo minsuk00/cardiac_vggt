@@ -628,7 +628,15 @@ The conclusions do not depend on which list is used. The Task114 list already re
   - `tools/rhythm24_ef_table.py --ef ef_cinema_acdc` skips the lv_vanish EF fill, whose saved masks are Task114.
   - The svr env had lost the repo's editable install (`import training` worked only from the repo root); re-installed with `pip install --no-deps -e .` from main (2026-12-16).
   - `sbatch/rhythm24_seg.sh`: non-SLURM `REPO` fallback pointed at the old `vggt-afsim` worktree → main.
-- Open: `latent/vote_full_tables.py` (docs/138 per-source / paired tables) still reads the Task114 `summary_v3.json`; give it the CineMA summary before regenerating those tables. Pointers to §16 were added at the top of docs/119, 123, 130 and 138.
+- docs/138 tables under CineMA: `python -m latent.vote_full_tables --ef ef_cinema_acdc` (R/L/C2 only; output `temp/vote_tables_cinema/vote_full_tables_cinema_acdc.txt`, Task114 rerun beside it). Paired |dEF| (pp, bundle n = 326, Wilcoxon), Task114 → CineMA:
+
+  | pair | N = 1 | N = 60 |
+  |---|---|---|
+  | R − C2 | +7.33 → +9.75 (both p < 1e-34) | +0.78 (p 2e-8) → **+0.22 (p 0.16, n.s.)** |
+  | L − C2 | +15.89 → +19.36 | +0.67 (p 2e-8) → **−0.26 (p 0.047, L better)** |
+  | L − R | +8.50 → +9.62 | −0.11 (n.s.) → **−0.48 (p 9e-6, L better)** |
+
+  At N = 1 C2 wins by more under CineMA. **At N = 60 the conclusion changes:** C2's EF lead over the vote arms (Task114) disappears, and L becomes the best on |dEF| (3.12 vs C2 3.37, R 3.60). PSNR / hole are segmenter-independent and unchanged (m60: R − C2 +0.27 dB, L − C2 +0.45 dB). The docs/143 caveat still applies: a second seed of R moves |dEF| by 0.1–2.0 pp, so sub-pp margins at N = 60 are not established across seeds. Pointers to §16 were added at the top of docs/119, 123, 130 and 138.
 
 af12 / hrv12, EF MAE pp (bias), n = 163:
 

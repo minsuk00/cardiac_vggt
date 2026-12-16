@@ -21,10 +21,12 @@ import paths                                                                    
 
 MODELS = ("R", "L", "C2")
 NS = ("m1", "m6", "m12", "m24", "m60")
+EF = "ef"          # per-task EF dir, set by --ef
 
 
 def per_source(root):
-    S = {m: json.load(open(os.path.join(root, m, "summary_v3.json"))) for m in MODELS}   # eval_vote_full merge, split v3
+    sfx = "" if EF == "ef" else EF[2:]       # ef_cinema_acdc -> summary_v3_cinema_acdc.json (docs/147 §16)
+    S = {m: json.load(open(os.path.join(root, m, f"summary_v3{sfx}.json"))) for m in MODELS}   # eval_vote_full merge, split v3
     for rh in ("af60", "hrv60"):
         srcs = sorted(S[MODELS[0]]["psnr"][rh]["per_source"])
         for src in ["all"] + srcs:
@@ -49,7 +51,7 @@ def load(root, m):
         out[(d["cohort"], d["subject"])] = {**{n: d["mean"][n]["psnr"] for n in NS},
                                             **{n + "_hole": d["mean"][n].get("hole", np.nan) for n in NS},
                                             **{n + "_sec": d["mean"][n].get("sec_wall", np.nan) for n in NS}}
-    for f in glob.glob(f"{root}/{m}/tasks/*/ef/rows.json"):
+    for f in glob.glob(f"{root}/{m}/tasks/*/{EF}/rows.json"):
         coh = f.split("/tasks/")[1].split("/")[0].rsplit("_p", 1)[0]
         for r in json.load(open(f)):
             k, g = (coh, r["subject"]), r["arms"]["gt"]["ef"]
@@ -108,12 +110,14 @@ def paired_r3(root, models, ref):
 
 
 def main():
-    global MODELS
+    global MODELS, EF
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="temp/owned1/vote_full")
+    ap.add_argument("--ef", default="ef", help="per-task EF dir: ef (Task114) | ef_cinema_acdc (CineMA, docs/147 §16; R/L/C2 only)")
     ap.add_argument("--r3", default="", help="docs/139: comma list of models to pair against --ref (e.g. Rref,R224s518)")
     ap.add_argument("--ref", default="R")
     a = ap.parse_args()
+    EF = a.ef
     if a.r3:
         models = a.r3.split(",")
         MODELS = (a.ref, *models, "C2")
