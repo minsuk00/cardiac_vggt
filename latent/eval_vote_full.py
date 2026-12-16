@@ -171,7 +171,7 @@ def merge(a):
     recs, rows = [], []
     for td in tds:
         recs += [json.load(open(p)) for p in sorted(glob.glob(f"{td}/test/*.json"))]
-        rp = f"{td}/ef/rows.json"
+        rp = f"{td}/{a.ef}/rows.json"
         if os.path.exists(rp):
             cohort = os.path.basename(td).rsplit("_p", 1)[0]
             rows += [dict(r, cohort=cohort, source=cohort.split("_")[0]) for r in json.load(open(rp))]
@@ -200,7 +200,8 @@ def merge(a):
         out["ef"][rh] = {"all": {arm: ef_stats(es, arm) for arm in arms} if es else {},
                          "per_source": {s: {arm: ef_stats([r for r in es if r["source"] == s], arm) for arm in arms}
                                         for s in SOURCES if any(r["source"] == s for r in es)}}
-    json.dump(out, open(os.path.join(a.out, "summary_v3.json"), "w"), indent=1)   # summary.json = the v2-era n=180 merge
+    sfx = "" if a.ef == "ef" else a.ef[2:]        # ef_cinema_acdc -> summary_v3_cinema_acdc.json (docs/147 §16)
+    json.dump(out, open(os.path.join(a.out, f"summary_v3{sfx}.json"), "w"), indent=1)   # summary.json = the v2-era n=180 merge
     for rh in out["psnr"]:
         print(f"\n== {rh}: n_test {out['psnr'][rh]['n']}")
         print(f"{'arm':7}{'PSNR':>7}{'hole':>7}{'|dEF|':>7}{'slope':>7}{'bias':>7}{'NMAE':>7}{'DiceED':>8}{'n_ef':>6}")
@@ -219,6 +220,7 @@ def main():
     ap.add_argument("--task", type=int, default=0); ap.add_argument("--nparts", type=int, default=3)
     ap.add_argument("--ns", default="1,6,12,24,60")
     ap.add_argument("--max-targets", type=int, default=0, help="SMOKE only: first n targets (0 = all 60)")
+    ap.add_argument("--ef", default="ef", help="merge: per-task EF dir (ef = Task114, ef_cinema_acdc = CineMA)")
     a = ap.parse_args()
     if a.cmd != "test":
         return manifest(a) if a.cmd == "manifest" else merge(a)
