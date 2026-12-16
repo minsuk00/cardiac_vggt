@@ -95,10 +95,17 @@ def main():
     style(ax[1, 1], "φ", (-0.05, 1.05))
     ax[1, 1].legend(frameon=False, fontsize=8, loc="upper left")
     ax[1, 1].set_title("⑤ φ goes backward → monotone fix", loc="left", fontsize=10, color=INK)
-    ax[1, 2].axis("off")
-    fig.text(0.70, 0.30, "same φ = same LV fill state\nfor every subject\n\n"
-             "A: big, low-EF heart (ACDC)\nB: small, normal heart (CMRx23)\n④⑤: ACDC_patient082\n"
-             "dashed = proposed fix, not trained", fontsize=9, color=INK, va="center")
+    for key, col, ls, lw in ((A, C1, "-", 4), (B, C2, "--", 2)):
+        u, vol, f, phi, esu = curves(t[key])
+        o = np.argsort(phi)
+        ax[1, 2].plot(phi[o], f[o], color=col, ls=ls, lw=lw)
+    style(ax[1, 2], "f (LV fill state)", (-0.05, 1.05))
+    ax[1, 2].set_xlim(0, 1)
+    ax[1, 2].set_xlabel("φ", color=MUTED, fontsize=8)
+    ax[1, 2].set_title("⑥ A and B vs φ: identical", loc="left", fontsize=10, color=INK)
+    ax[1, 2].text(0.5, 0.9, "A ━  B ╌", color=INK, fontsize=8, ha="center")
+    fig.text(0.01, 0.005, "A: big, low-EF heart (ACDC_patient002)   B: small, normal heart (CMRx23_Train_P008)   "
+             "④⑤: ACDC_patient082   dashed in ④⑤ = proposed fix, not trained", fontsize=8, color=MUTED)
     fig.tight_layout()
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     fig.savefig(a.out)
