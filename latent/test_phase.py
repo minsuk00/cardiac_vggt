@@ -61,6 +61,33 @@ def phi_nolegs(v, pos, mode):
     return np.where(p < 0.5, p, 1 - p)
 
 
+def int_density(pick):
+    """Share of picked labels in the fast mid-stroke phi ranges [0.1, 0.4) u [0.6, 0.9) (0.6 if uniform);
+    all curves, u on a grid. ED / ES themselves are exact point masses at 0 and 0.5 for every subject."""
+    us = np.linspace(0, 1, 400, endpoint=False)
+    P = np.concatenate([PL.phi(v, np.array([pick(v, u) for u in us]), "vol") for v in CURVES])
+    return float(np.mean(((P >= 0.1) & (P < 0.4)) | ((P >= 0.6) & (P < 0.9))))
+
+
+def pick_uniform12(v, u):
+    """BROKEN for the purpose: every acquired phase equally likely (piles at ED/ES)."""
+    return int(u * 12)
+
+
+def test_int_phase():
+    """Pvol_int: the pick is an integer phase whose phi is the circularly nearest to u, and the picked
+    labels spread ~uniformly over phi (measured below; the uniform-over-12 pick must not)."""
+    for v in CURVES[:50]:
+        p = PL.phi(v, np.arange(12), "vol")
+        for u in (0.0, 0.13, 0.5, 0.77, 0.99):
+            j = PL.int_phase(v, u, "vol")
+            d = np.abs(p - u); d = np.minimum(d, 1 - d)
+            assert isinstance(j, int) and d[j] == d.min()
+    good, bad = int_density(lambda v, u: PL.int_phase(v, u, "vol")), int_density(pick_uniform12)
+    print("mid-stroke share (uniform = 0.6): nearest", round(good, 3), "uniform-over-12", round(bad, 3))
+    assert bad < 0.45 < 0.5 < good                           # measured: 0.399 vs 0.529 (12 points cannot reach 0.6)
+
+
 @pytest.mark.parametrize("mode", PL.MODES)
 def test_anchors(mode):
     assert anchors_ok(PL.phi, mode)
@@ -119,6 +146,23 @@ def test_table_covers_val(setup):
     S, dev, vds, sub, *_ = setup
     names = [sub[i]["seq_name"] for i in range(len(vds.subjects))]
     assert all(PL.rel_path(n) in PL.load_table() for n in names), [n for n in names if PL.rel_path(n) not in PL.load_table()][:3]
+
+
+def test_int_target(setup):
+    """--target int: GT is exactly an acquired phase, the trained phi is that phase's label, inputs untouched."""
+    S, dev, vds, sub, *_, resp = setup
+    for i in range(3):
+        b = sub[i]
+        ep = S.episode(b, resp, np.random.default_rng(i), dev, 60, 4, "rand")
+        bundle, cand, gt0 = ep["bundle"].clone(), ep["cand"].copy(), ep["gt"].clone()
+        S.int_target(b, ep, np.random.default_rng(100 + i), dev, "vol")
+        j = int(ep["target"])
+        ph = torch.as_tensor(np.asarray(b["phases"]), dtype=torch.float32, device=dev)
+        assert ep["target"] == j and torch.equal(ep["gt"], ph[j])
+        assert S.episode_phi(b, ep, "vol") == float(PL.phi(PL.lv_curve(b["seq_name"]), j, "vol"))
+        assert torch.equal(ep["bundle"], bundle) and np.array_equal(ep["cand"], cand)
+        print("subject", i, "picked phase", j, "phi", round(S.episode_phi(b, ep, "vol"), 3),
+              "blend-vs-acquired GT L1", float((gt0 - ph[j]).abs().mean()))
 
 
 @torch.no_grad()

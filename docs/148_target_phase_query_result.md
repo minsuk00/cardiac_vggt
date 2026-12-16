@@ -370,6 +370,49 @@ Debaters: A physiology / label design, B ML identifiability, C skeptic; 2 rounds
   unless an RV-mask PSNR check shows a deficit. Residual risk (INFERENCE, untested): real-time scans at low
   heart rate have longer diastasis than 12-phase gated cine; that would show as late-diastole blur, not EF error.
 
+### 8e. Does the model put the same LV state at the same φ? (2026-12-16)
+
+Measured on the deployable sweep (q60, af60, 180 test subjects), Task114 LV of every output, normalised per
+subject (`latent/scripts/phase_align_fig.py` → `temp/p146/figs/phi_alignment_model.png`):
+
+| | Pvol | Pvol_seed1 | GT targets at their label φ (control) |
+|---|---|---|---|
+| ES at φ = 0.5 ± 1/24 | 97 % | 98 % | n/a |
+| ED at φ = 0 ± 1/24 | 100 % | 99 % | n/a |
+| SD across subjects (fill fraction) | 0.066 | 0.065 | 0.075 |
+| mean curve vs definition | up to +0.11–0.15 | same | 0.017 |
+
+- ED and ES land at the right φ, and the subject spread matches the GT's own spread.
+- The model's mean curve bends toward the two slow states. Near ED (φ 0.1–0.2 and 0.75–0.85) it is
+  0.11–0.15 above the definition, so the LV is under-contracted. Just before ES it is 0.05–0.07 below.
+  Both seeds show the same pattern; the GT control does not, so the bias comes from the model.
+- Training targets are drawn uniformly in time, so φ piles at ED (×1.2–1.5) and ES (×2.2–2.9). The middle of
+  each stroke gets only ×0.6 (train 628, measured). The pile-up fits the bias (INFERENCE, not tested).
+- Training and eval GT at fractional positions is a linear blend of two acquired phases, for R and P alike
+  (`latent/train.py` `render_frac` / `oracle_episode`).
+
+### 8f. Arm Pvol_int (running, 2026-12-16)
+
+Pvol with one change, `--target int` (`latent/train_splat.py` `int_target`, `latent/phase_label.py`
+`int_phase`):
+- The target is an acquired phase, so the GT is not blended.
+- To pick it, draw u ~ U[0, 1) and take the phase whose vol-label φ is circularly nearest u. The condition
+  is that phase's own φ.
+- Inputs, label definition, model, seed 0 and 30k steps are the same as Pvol. Val is unchanged
+  (blended-target episodes), so best.pt selection stays comparable.
+- Measured on all 898 curves: the share of trained labels in the mid-stroke φ ranges is 0.53. Picking
+  among the 12 phases uniformly gives 0.40, and a perfectly uniform φ would give 0.60. Twelve points
+  per subject cannot reach 0.60.
+- Tests: `latent/test_phase.py` `test_int_phase` and `test_int_target` (the GT equals the acquired phase,
+  φ equals its label, inputs are untouched), 11/11 pass.
+- Run: `temp/p146/vote/Pvol_int_s30000` (gl1712).
+- Judged by the §8e figure, the §7b rule vs Pvol / Pvol_seed1, and the score on integer-phase targets only.
+
+**Future TODO (user decision 2026-12-16, after Pvol_int):**
+- Rebuild the LV-curve table with CineMA-acdc.
+- QC the train split visually: v3 QC'd val/test only. Write the result as a new v4 and leave v3 alone.
+- Then add the monotone fix (§8d) and re-check backward φ runs.
+
 ## 9. Caveats
 - The matched query uses GT timing (and, for Pvol, the GT volume fraction).
 - The sweep has a +0.4 pp offset.

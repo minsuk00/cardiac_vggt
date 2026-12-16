@@ -47,6 +47,8 @@ case "$ARM" in
   Ptime2)   FLAGS="--sample rand --phase time2" ;;
   Ptime3)   FLAGS="--sample rand --phase time3" ;;
   Pvol)     FLAGS="--sample rand --phase vol" ;;
+  # Pvol with an acquired-phase target picked ~uniform in phi (no blended GT); control = Pvol / Pvol_seed1
+  Pvol_int) FLAGS="--sample rand --phase vol --target int" ;;
   R336)     FLAGS="--sample rand --img 336 --splat-res 336" ;;
   R518)     FLAGS="--sample rand --img 518 --splat-res 518 --max-frames 160" ;;
   R224s518) FLAGS="--sample rand --splat-res 518" ;;

@@ -83,6 +83,14 @@ def phi(v, pos, mode):
     return np.mod(out, 1.0)
 
 
+def int_phase(v, u, mode):
+    """Arm Pvol_int: the acquired phase (0..11) whose label is circularly nearest u in [0, 1). With u ~ U[0, 1)
+    each phase is picked in proportion to the phi interval it covers, so the trained labels spread evenly
+    over phi instead of piling at the slow ED / ES states, and the GT is that phase, not a blend."""
+    d = np.abs(phi(v, np.arange(T), mode) - u)
+    return int(np.argmin(np.minimum(d, 1 - d)))
+
+
 def fourier(p, nf=NF):
     """phi (...,) tensor -> (..., 2 nf)."""
     k = torch.arange(1, nf + 1, device=p.device, dtype=torch.float32)

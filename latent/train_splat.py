@@ -50,7 +50,7 @@ MM = torch.tensor(L.rv.MM_PER_NORM)                                             
 # args that define the arm / schedule: a resume with any of them changed is refused
 ARM_KEYS = ("steps", "lr", "lr_frame", "lr_head", "k_range", "sample", "conf", "rigid", "render", "no_delta",
             "conf_loss", "n_frames", "heart_w", "window", "seed", "gtae", "fixed_episode",
-            "img", "init", "splat_res", "ref_sample", "max_frames", "gather_w", "ref_clean", "phase")
+            "img", "init", "splat_res", "ref_sample", "max_frames", "gather_w", "ref_clean", "phase", "target")
 
 
 def init_ckpt(img, init=""):
@@ -127,6 +127,14 @@ def inputs(b, ep, dev, phase="off"):
     if phase != "off":                                                             # arm P: no anchor anywhere
         is_ref = torch.zeros_like(is_ref)
     return images, z_idx, is_ref, z_plane, frames
+
+
+def int_target(b, ep, rng, dev, phase):
+    """--target int (arm Pvol_int): the target becomes the acquired phase PL.int_phase picks for u ~ U[0, 1),
+    and the GT is that phase as acquired (no blend). Inputs and every earlier draw are unchanged."""
+    j = PL.int_phase(PL.lv_curve(b["seq_name"]), rng.uniform(), phase)
+    ep["target"] = float(j)
+    ep["gt"] = torch.as_tensor(np.asarray(b["phases"])[j], dtype=torch.float32, device=dev)
 
 
 def episode_phi(b, ep, phase):
@@ -259,6 +267,9 @@ def main(argv=None):
     ap.add_argument("--phase", choices=("off",) + PL.MODES, default="off",
                     help="arm P (docs/145): no reference marker; the target phase phi is a query added to every "
                          "frame's camera token. time2 / time3 / vol = the phi definition (latent/phase_label.py)")
+    ap.add_argument("--target", choices=("frame", "int"), default="frame",
+                    help="training target: frame = the reference plane's target frame (blended GT); int = arm "
+                         "Pvol_int: an acquired phase picked ~uniform in phi (PL.int_phase), GT not blended. Val unchanged")
     ap.add_argument("--val-every", type=int, default=2000)
     ap.add_argument("--eval-n", type=int, default=12)
     ap.add_argument("--eval-n2", type=int, default=60, help="second val N (logged, not used for best.pt); 0 = off")
@@ -273,6 +284,7 @@ def main(argv=None):
     ap.add_argument("--gtae", action="store_true", help="SANITY: input = the GT target slice of every plane, K=1")
     ap.add_argument("--eval-only", default="", help="'init' or a ckpt: only evaluate the val set at --eval-n, into --out")
     a = ap.parse_args(argv)
+    assert a.target == "frame" or a.phase != "off", "--target int needs --phase (R's anchored frame is the target)"
     k_lo, k_hi = (int(x) for x in a.k_range.split(","))
     cl = tuple(float(x) for x in a.conf_loss.split(",")) if a.conf_loss else None
     os.makedirs(a.out, exist_ok=True)
@@ -304,7 +316,7 @@ def main(argv=None):
     start, best = 0, -1e9
     if os.path.exists(last):
         ck = torch.load(last, map_location=dev, weights_only=False)
-        old = {"phase": "off", **ck["args"]}                                       # ckpts from before arm P
+        old = {"phase": "off", "target": "frame", **ck["args"]}                    # ckpts from before arm P / Pvol_int
         diff = {k: (old.get(k), v) for k, v in vars(a).items() if k in ARM_KEYS and old.get(k) != v}
         if diff:
             raise SystemExit(f"resume config differs from {last}: {diff}")
@@ -348,6 +360,8 @@ def main(argv=None):
         if a.fixed_episode:
             k = a.eval_n
         ep = episode(b, resp_cfg, ep_rng, dev, a.n_frames, k, a.sample, a.ref_sample, a.ref_clean)
+        if a.target == "int":
+            int_target(b, ep, rng, dev, a.phase)
         if a.gtae:
             gtae(ep)
         (V, aux), frames = forward(trunk, head, b, ep, dev, aux=True, phase=a.phase)
