@@ -35,7 +35,7 @@
 #   sbatch --array=0-24%10  --export=ALL,ARM=af24,STAGE=pred sbatch/rhythm24_seg.sh
 # ============================================================================================
 set -euo pipefail
-REPO=${REPO:-${SLURM_SUBMIT_DIR:-/home/minsukc/vggt-afsim}}
+REPO=${REPO:-${SLURM_SUBMIT_DIR:-/home/minsukc/vggt}}
 cd "$REPO"
 export SPLIT=${SPLIT:-test} SEG_CFG=${SEG_CFG:-cinema_acdc}
 case "$SEG_CFG" in 2d|3d_fullres) SFX="" ;; *) SFX="_$SEG_CFG" ;; esac
