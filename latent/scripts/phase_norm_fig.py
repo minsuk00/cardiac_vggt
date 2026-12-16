@@ -102,7 +102,7 @@ def main():
     style(ax[1, 2], "f (LV fill state)", (-0.05, 1.05))
     ax[1, 2].set_xlim(0, 1)
     ax[1, 2].set_xlabel("φ", color=MUTED, fontsize=8)
-    ax[1, 2].set_title("⑥ A and B vs φ: identical", loc="left", fontsize=10, color=INK)
+    ax[1, 2].set_title("⑥ f vs φ: identical by definition", loc="left", fontsize=10, color=INK)
     ax[1, 2].text(0.5, 0.9, "A ━  B ╌", color=INK, fontsize=8, ha="center")
     fig.text(0.01, 0.005, "A: big, low-EF heart (ACDC_patient002)   B: small, normal heart (CMRx23_Train_P008)   "
              "④⑤: ACDC_patient082   dashed in ④⑤ = proposed fix, not trained", fontsize=8, color=MUTED)
