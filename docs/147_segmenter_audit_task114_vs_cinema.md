@@ -615,3 +615,23 @@ The conclusions do not depend on which list is used. The Task114 list already re
 **End-to-end check of the training path** (job 1114777, spgpu2; `temp/e2e_ef_cinema.py 8`): the first 8 v3 val subjects' GT ED/ES volumes go through the real val dataloader, `save_pred_volume` + `save_pred_roi` (canonical 1.4 mm, native z) and `segment("cinema")`. EF vs the reference CSV: slope 1.00, Spearman 1.00, MAE 0.86 pp, 0 skipped (the residual is the canonical resample vs the native frames the CSV was made from). This confirms the z-order, the ROI geometry and offline weight loading. `pytest tests/`: 369 passed.
 
 **Existing results.** `qc_excl_af12.csv` (§13c) already is the v3 test cohort (n = 163). `qc_excl_vote_arms.csv` has n = 324, not 326, because the audit also drops MNMs_C2J0K3 (§1); v3 keeps it. The latent vote tables (`temp/owned1/vote_full/*/summary_v3.json`, docs/138) are v3 (n = 326) but their EF is Task114 (`ef_seg/nnunet_config = 3d_fullres`). Everything under `evaluation/metric_results/*/_ef/` is Task114 on v2 and needs a CineMA re-run.
+
+**Re-score on v3 + CineMA (2026-12-16; spgpu2, jobs 1115547/8 + 1115635/6 GT, 1115806/7 pred, 1115549 + 1115808 vote).**
+- Rhythm cohorts: `sbatch/rhythm24_seg.sh` (now `SEG_CFG`-aware) on af12 (16 arms) and hrv12 (15 arms) → `metric_results/test/<src>_<rhythm>/ef_cinema_acdc/<arm>.json`, masks in `scratch/eval/_rhythm24_segs_cinema_acdc/`. 31 × 163 subjects. Table: `python tools/rhythm24_ef_table.py <rhythm> --ef ef_cinema_acdc` (the Task114 lv_vanish fill is skipped for CineMA).
+- Vote N sweep (docs/138 §8): `latent/scripts/vote_full_reseg.sh` re-segments the stored dumps (QC-excluded subjects dropped by `latent/scripts/ef_in_v3.py`), then `python -m latent.eval_vote_full merge --out <model> --ef ef_cinema_acdc` → `summary_v3_cinema_acdc.json`. R/L/C2 326/326 each.
+- Not re-run: the gated pooled `_ef/` files (17 older arms) — not used by current tables; Task114 results stay where they were.
+
+af12 / hrv12, EF MAE pp (bias), n = 163:
+
+| method | af12 | hrv12 |
+|---|---|---|
+| fetal_cmr_4d | 8.75 (−6.6) | 6.34 (−4.3) |
+| cinevol_masked | 11.39 (−10.0) | 5.98 (−4.7) |
+| VGGT diff1000 | 7.32 (−5.9) | 7.29 (−6.6) |
+| VGGT diff1000_sel_B_roi_20k | 4.22 (+0.6) | 3.57 (−0.1) |
+| sel_oracle | 3.78 (+0.9) | 3.36 (+0.9) |
+| SVR baselines, hw0, nogather | 37–45 | 38–45 |
+
+Vote |dEF| pp, af60+hrv60 (n = 326): m60 R 3.60 / L 3.12 / C2 3.37; m1 R 15.2 / L 24.8 / C2 5.47.
+
+**Verification** (independent agent, computed): every file 163 unique subjects, no excluded ids, `seg_config = cinema_acdc`, GT EF identical across arms. Against the audit's independent CineMA run (11 overlapping af12 arms, 1793 pairs): 90 % bit-identical, LV EF max diff 0.66 pp, per-arm MAE within 0.008 pp, same ranking. Vote rows reproduce the audit to ≤ 0.39 pp (the audit's 324 vs 326 = MNMs_C2J0K3). Task114 → CineMA changes GT EF per subject (mean +0.6, SD 6.1 pp, 26/326 > 10 pp), but method ranking by EF MAE holds (Spearman 0.97 af12, 0.96 hrv12); diff1000 7.33 → 7.32, fetal 8.62 → 8.75 on af12.
