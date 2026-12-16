@@ -39,7 +39,11 @@
 >   Seed-mean gap ≈ −0.05. Pvol seed1 is still better than R_rerun on everything else: PSNR +0.45 dB,
 >   NMAE −1.5 pp, |EDV| −2.0 ml, |ΔEF| −0.19 (n.s.).
 
-Status: final (main eval, counterfactual 10/10, second Pvol seed). Files: `temp/p146/phase_cmp/final_cf10.json`,
+> - **MIITT real RT (§8c, n = 3):** 0 holes; Volunteer2 and the AF patient within 7 pp of gated; Volunteer1
+>   fails in one of three windows (−12 pp); AF patient EF 49–52 %, just above R's per-beat range (39–48 %).
+>   Item 5 fails narrowly.
+
+Status: final (main eval, counterfactual 10/10, second Pvol seed, MIITT). Files: `temp/p146/phase_cmp/final_cf10.json`,
 `final_s2.json`, `slope_boot_s2.json`.
 
 ## 1. Question and design
@@ -314,8 +318,32 @@ Last val PSNR (N=60) 30.32 vs 30.28 for Pvol. All numbers MEASURED, m60, paired 
   `eval60_full/*/_excluded_v3`. `phase_compare.py` now falls back to that path, so this doc stays on v2
   (n = 180). Re-running the old 5-arm compare reproduces `final_cf10.json` exactly.
 
+### 8c. Item 5: MIITT real RT (2026-12-16)
+`latent/eval_miitt_rt.py` (brought from 57dc635, plus a P mode): the 180 RT frames are cut into 3 non-overlapping
+60-frame windows (all planes the same range, no frame marked); each window is one 24-φ sweep → one EF. Task114
+seg, as R's run (`temp/owned1/miitt_rt`, R = `R_v2`); gated EF re-segmented here is identical (60.2 / 71.4 / 45.4).
+Output `temp/p146/miitt_P/rows.json`. MEASURED:
+
+| subject | gated | R (120 targets) / R per-beat | Pvol w0 / w1 / w2 | Pvol_seed1 w0 / w1 / w2 |
+|---|---|---|---|---|
+| Volunteer1 | 60.2 | 54.6 / 54, 50 | 54.3 / 53.7 / **48.1** | 55.9 / 55.2 / **50.5** |
+| Volunteer2 | 71.4 | 71.4 / 67–71 | 71.7 / 72.4 / 71.9 | 71.8 / 72.2 / 72.3 |
+| AF patient | 45.4 | 48.1 / 48, 39, 47 | 51.8 / 49.6 / 48.6 | 51.7 / 51.4 / 49.8 |
+
+- Heart holes: 0 for every P sweep volume. ✓
+- EF within 7 pp of gated: Volunteer2 and the AF patient pass in every window. Volunteer1 fails in window 2
+  (−12.1 / −9.7; EDV 118–124 vs 132–140 in w0/w1); w0/w1 pass (−4.2 to −6.5). R is −5.6 on the same subject.
+- AF patient inside R's per-beat range (39–48 %): no. P gives 48.6–51.8, at or just above the top; R's
+  own 120-target EF is 48.1, gated 45.4. P is 3–6 pp above gated, R 2.7.
+- Seeds agree (≤ 2.4 pp per window).
+- Item 5 as written: **fails** (Volunteer1 window 2; AF patient above R's range). The misses are small and
+  concern one window and one patient; n = 3. **INFERENCE:** a 60-frame window is ~1.5 s of one slice's
+  acquisition, so window-to-window EF varies with what that window caught (Volunteer1 w2 loses EDV); R hides this
+  by averaging over 120 targets. Averaging P over windows gives 52.0 / 53.9 (V1), 72.0 / 72.1 (V2),
+  50.0 / 51.0 (AF), vs R 54.6 / 71.4 / 48.1.
+
 Open:
-- Item 5 (MIITT) is not tested.
+- None for this study. P has no per-beat output (item 6, accepted).
 
 ## 9. Caveats
 - The matched query uses GT timing (and, for Pvol, the GT volume fraction).

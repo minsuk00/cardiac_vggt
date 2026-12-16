@@ -36,7 +36,7 @@ import latent.train_trunk as TT
 from latent.build_miitt_rt import GATED_MM, NIFTI, SUBJECTS, canon, rt
 from latent.ef_eval_seq import ref_window
 from latent.eval_vote import load_model, timed
-from latent.eval_vote_full import nested
+from latent.eval_vote_full import N_SWEEP, nested
 
 COHORT = "miitt"
 N, T0, TARGETS = 60, 30, 120
@@ -65,8 +65,11 @@ def save(efd, sidx, arm, t, v, dz):
 @torch.no_grad()
 def recon(a):
     dev = torch.device("cuda:0")
-    pred, cfg, kind, _, _ = load_model(a.ckpt, dev)
+    pred, cfg, kind, trunk, _ = load_model(a.ckpt, dev)
     assert kind == "vote", kind
+    phase = json.load(open(os.path.join(os.path.dirname(a.ckpt), "args.json"))).get("phase", "off")
+    if phase != "off":
+        return recon_phase(a, pred, cfg, trunk, dev)
     efd = os.path.join(a.out, "ef_in"); os.makedirs(efd, exist_ok=True)
     for sidx, s in enumerate(SUBJECTS):
         op = os.path.join(a.out, "recon", a.arm, f"{s}.json")
@@ -111,6 +114,53 @@ def recon(a):
               f"hole {np.mean([r['hole'] for r in rows]):.4f}", flush=True)
 
 
+@torch.no_grad()
+def recon_phase(a, pred, cfg, trunk, dev):
+    """Arm P (docs/148): no frame marked; the deployable sweep phi = q / N_SWEEP. The 180 RT frames are cut into
+    F // N non-overlapping N-frame windows (every plane the same frame range); each window is one sweep, saved as
+    arm '<arm>_w<k>' with N_SWEEP targets. Window-to-window EF spread is P's only beat-like variation."""
+    efd = os.path.join(a.out, "ef_in"); os.makedirs(efd, exist_ok=True)
+    for sidx, s in enumerate(SUBJECTS):
+        op = os.path.join(a.out, "recon", a.arm, f"{s}.json")
+        if os.path.exists(op) or (a.subject and s != a.subject):
+            continue
+        bundle = np.load(os.path.join(a.inp, s, "rt.npy")).astype(np.float32)        # (F, D, 256, 256)
+        F, D = bundle.shape[:2]
+        content = fov_canon((128, 128), rt.INPLANE_MM_RT, D)
+        heart = roi_canon(s, "realtime", rt.INPLANE_MM_RT) & content
+        seed = rt.rv.name_seed("miitt", f"MIITT_{s}")
+        with tempfile.TemporaryDirectory() as tmp:
+            rp = os.path.join(NIFTI, s, "realtime", "sax", "4d_recon.nii.gz")
+            ds = rt.rv.make_dataset(cfg, rt.make_rt_scaffold(rp, f"MIITT_{s}", tmp), "val", tmp)
+            batch = rt.rv.build_batch(ds, seed, bundle, dev)
+        dz = float(batch["dz_mm"].reshape(-1)[0])
+        ref = int(round(float(batch["slice_indices"][0, 0])))
+        centre = np.random.default_rng(seed).integers(0, F, size=D)                    # only for refs' 'frame' arm
+        is_ref = torch.zeros(D * N, dtype=torch.bool, device=dev)
+        rows, t0 = [], time.time()
+        real_reset = torch._dynamo.reset
+        torch._dynamo.reset = lambda: None
+        try:
+            for w in range(F // N):
+                cand = np.repeat((w * N + np.arange(N))[None], D, 0)
+                images, z_idx, _, z_plane, frames = TT.inputs_from_batch(batch, cand, dev)
+                for q in range(N_SWEEP):
+                    trunk.phi = torch.tensor(q / N_SWEEP, device=dev)
+                    v, cov, sec = timed(pred, images, z_idx, is_ref, z_plane, frames)
+                    v = np.clip(v, 0, None) * content
+                    rows.append({"w": w, "q": q, "sec_wall": sec, "hole": float((cov[heart] < 0.5).mean())})
+                    save(efd, sidx, f"{a.arm}_w{w}", q, v * heart, dz)
+        finally:
+            torch._dynamo.reset = real_reset
+        real_reset(); torch.cuda.empty_cache()
+        os.makedirs(os.path.dirname(op), exist_ok=True)
+        json.dump({"subject": s, "sidx": sidx, "arm": a.arm, "ckpt": a.ckpt, "D": D, "dz_mm": dz, "ref_plane": ref,
+                   "centre": centre.tolist(), "N": N, "n_sweep": N_SWEEP, "windows": F // N, "rows": rows,
+                   "sec_wall_median": float(np.median([r["sec_wall"] for r in rows[1:]])),
+                   "hole_mean": float(np.mean([r["hole"] for r in rows]))}, open(op, "w"), indent=1)
+        print(f"{a.arm} {s} D={D} {time.time() - t0:.0f}s, hole {np.mean([r['hole'] for r in rows]):.4f}", flush=True)
+
+
 def refs(a):
     """No-model 'frame' arm (same windows / reference plane as recon) + the gated cine 'gated' arm."""
     efd = os.path.join(a.out, "ef_in"); os.makedirs(efd, exist_ok=True)
@@ -134,9 +184,16 @@ def refs(a):
 
 
 def manifest(a):
-    arms = sorted({os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(a.out, "recon", "*", "*.json"))})
-    subs = [{"cohort": COHORT, "subject": s, "sidx": i, "T": TARGETS, "arms": arms + ["frame"], "gated_T": 30}
-            for i, s in enumerate(SUBJECTS)]
+    arms, arm_T = [], {}
+    for d in sorted(glob.glob(os.path.join(a.out, "recon", "*"))):
+        r = json.load(open(sorted(glob.glob(os.path.join(d, "*.json")))[0]))
+        if "windows" in r:                                         # arm P: one sweep arm per window
+            for w in range(r["windows"]):
+                arms.append(f"{r['arm']}_w{w}"); arm_T[f"{r['arm']}_w{w}"] = r["n_sweep"]
+        else:
+            arms.append(os.path.basename(d))
+    subs = [{"cohort": COHORT, "subject": s, "sidx": i, "T": TARGETS, "arms": arms + ["frame"], "gated_T": 30,
+             "arm_T": arm_T} for i, s in enumerate(SUBJECTS)]
     p = os.path.join(a.out, "ef_in", "ef_manifest.json")
     if os.path.exists(p) and json.load(open(p))["subjects"] == subs:
         print("manifest kept", p); return
@@ -169,12 +226,13 @@ def score(a):
         edv, esv = E.vols_of(g, gv)
         r = {"subject": m["subject"], "gated": {"ef": E.ef_of(g), "edv": edv, "esv": esv, "lv_ml": (g * gv / 1000).tolist()}, "arms": {}}
         for arm in m["arms"]:
-            c, v = E.curve(seg, COHORT, m["sidx"], arm, m["T"])
+            sweep = arm in m.get("arm_T", {})
+            c, v = E.curve(seg, COHORT, m["sidx"], arm, m["arm_T"][arm] if sweep else m["T"])
             if c is None:
                 r["arms"][arm] = {"ef": None}; continue
             edv, esv = E.vols_of(c, v)
-            bt = beats(c)
-            rec = os.path.join(a.out, "recon", arm, f"{m['subject']}.json")
+            bt = [] if sweep else beats(c)                         # a phi sweep is one cycle, not a time series
+            rec = os.path.join(a.out, "recon", arm.rsplit("_w", 1)[0] if sweep else arm, f"{m['subject']}.json")
             rec = json.load(open(rec)) if os.path.exists(rec) else {}
             r["arms"][arm] = {"ef": E.ef_of(c), "edv": edv, "esv": esv, "lv_ml": (c * v / 1000).tolist(),
                               "beats": bt, "beat_ef_mean": float(np.mean([b[2] for b in bt])) if bt else None,
