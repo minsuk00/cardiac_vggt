@@ -37,6 +37,19 @@ def load(d, rhythm):
     return out
 
 
+def load_gt(d, rhythm):
+    """Control: the GT target volumes (same Task114 seg) at the phi the label gives them -> (phi, f) per subject."""
+    out = []
+    for td in sorted(glob.glob(f"{d}/tasks/*_{rhythm}_p*")):
+        cohort = os.path.basename(td).rsplit("_p", 1)[0]
+        for f in sorted(glob.glob(f"{td}/test/*.json")):
+            t = json.load(open(f))
+            c, _ = E.curve(f"{td}/ef_seg", cohort, t["sidx"], "gt", len(t["targets"]))
+            if c is not None and c.max() > c.min():
+                out.append((np.asarray(t["phi_targets"]), (c - c.min()) / (c.max() - c.min())))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", action="append", required=True, help="NAME=DIR")
@@ -46,7 +59,29 @@ def main():
     phi = np.arange(Q) / Q
     target = np.where(phi <= 0.5, 1 - 2 * phi, 2 * phi - 1)
     arms = [s.split("=", 1) for s in a.arm]
-    fig, ax = plt.subplots(1, len(arms), figsize=(5.2 * len(arms), 4.4), dpi=130, squeeze=False)
+    fig, ax = plt.subplots(1, len(arms) + 1, figsize=(5.2 * (len(arms) + 1), 4.4), dpi=130, squeeze=False)
+    gt = load_gt(arms[0][1], a.rhythm)
+    x = ax[0, len(arms)]
+    for p, f in gt:
+        o = np.argsort(p)
+        x.plot(p[o], f[o], color=C1, lw=0.5, alpha=0.18)
+    P = np.concatenate([p for p, _ in gt]); Fg = np.concatenate([f for _, f in gt])
+    b = np.clip((P * Q).astype(int), 0, Q - 1)
+    m = np.array([Fg[b == i].mean() for i in range(Q)]); s = np.array([Fg[b == i].std() for i in range(Q)])
+    mid = (np.arange(Q) + 0.5) / Q
+    tmid = np.where(mid <= 0.5, 1 - 2 * mid, 2 * mid - 1)
+    x.plot(np.append(phi, 1), np.append(target, 1), color=INK, lw=1.2, ls="--")
+    x.fill_between(mid, m - s, m + s, color=INK, alpha=0.15, lw=0)
+    x.plot(mid, m, color=INK, lw=1.5)
+    x.set_title(f"control: GT targets at their label φ (n = {len(gt)})", loc="left", fontsize=10, color=INK)
+    x.text(0.02, 0.03, f"SD across subjects {s.mean():.3f}\n|GT − definition| {np.abs(m - tmid).mean():.3f} (bin means)",
+           fontsize=8, color=INK, transform=x.transAxes)
+    for sp in ("top", "right"):
+        x.spines[sp].set_visible(False)
+    x.tick_params(colors=MUTED, labelsize=8); x.set_xlim(0, 1); x.set_ylim(-0.05, 1.05)
+    x.set_xlabel("φ (label of the GT target)", color=INK, fontsize=9)
+    print("GT n", len(gt), "SD", round(float(s.mean()), 3), "bin-mean dev", round(float(np.abs(m - tmid).mean()), 3),
+          "bin means", np.round(m, 2).tolist())
     for i, (name, d) in enumerate(arms):
         rows = load(d, a.rhythm)
         F = np.stack([f for _, f in rows])                              # (n, 24)
