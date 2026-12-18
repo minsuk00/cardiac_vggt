@@ -4,16 +4,18 @@ pooled_curated_v2 (= v3 train) x 12 on-disk phases, the same inputs and crop cen
 scratch/eval/_segmenter_audit/inputs_traingt_manifest.csv, read by run_cinema.py --set traingt.
 """
 import os
+import sys
 
 import nibabel as nib
 import pandas as pd
 
 REPO = "/home/minsukc/vggt"
-OUT = f"{REPO}/scratch/eval/_segmenter_audit/inputs_traingt_manifest.csv"
+SPLIT = sys.argv[1] if len(sys.argv) > 1 else "train"          # train | test (v2 test = v3 test + 17 QC drops)
+OUT = f"{REPO}/scratch/eval/_segmenter_audit/inputs_{SPLIT}gt_manifest.csv"
 
 # v3 lives on exp/cinema-eval (not main yet); its train section is v2's, unchanged (checked: identical lists)
-lines = open(f"{REPO}/training/splits/pooled_curated_v2.txt").read().split("[train]")[1].split("[")[0].split()
-assert len(lines) == 628, len(lines)
+lines = open(f"{REPO}/training/splits/pooled_curated_v2.txt").read().split(f"[{SPLIT}]")[1].split("[")[0].split()
+assert len(lines) == {"train": 628, "test": 180}[SPLIT], len(lines)
 assert not os.path.exists(OUT), f"{OUT} exists (never overwritten)"
 rows = []
 for rel in lines:
@@ -24,7 +26,7 @@ for rel in lines:
     for t in range(12):
         inp = f"{d}/3d_recon/sax_frame_{t:02d}.nii.gz"
         assert nib.load(inp).shape == shp, (inp, shp)
-        rows.append({"task": rel.split("/")[0], "case": f"{sid}__t{t:02d}", "cohort": "train", "id": sid,
+        rows.append({"task": rel.split("/")[0], "case": f"{sid}__t{t:02d}", "cohort": SPLIT, "id": sid,
                      "t": t, "inp": inp, "roi": roi})
 pd.DataFrame(rows).to_csv(OUT, index=False)
 print(len(rows), "rows ->", OUT)
