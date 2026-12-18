@@ -62,7 +62,7 @@ def sweep(pred, cfg, trunk, dev, cohort, subject, phis, phase):
     return np.stack(vols), gts, phi_t[tg], heart
 
 
-def render(vols, gts, gphi, heart, phis, path, ms, title):
+def render(vols, gts, gphi, heart, phis, path, ms, title, name="Pvol"):
     D = vols.shape[1]
     ys, xs = np.where(heart.any(0))
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
@@ -72,7 +72,7 @@ def render(vols, gts, gphi, heart, phis, path, ms, title):
     for v, g, gp, p in zip(vols, gts, gphi, phis):
         fig = plt.figure(figsize=(2 * 2.0 * nc + 0.3, 2.0 * nr + 0.7), dpi=80)
         sub = fig.subfigures(1, 2, wspace=0.02)
-        for sf, vol, lab in ((sub[0], v, f"Pvol pred  phi = {p:.2f}"), (sub[1], g, f"GT (nearest phi = {gp:.2f})")):
+        for sf, vol, lab in ((sub[0], v, f"{name} pred  phi = {p:.2f}"), (sub[1], g, f"GT (nearest phi = {gp:.2f})")):
             ax = sf.subplots(nr, nc)
             for i, a in enumerate(np.ravel(ax)):
                 a.axis("off")
@@ -94,6 +94,7 @@ def main():
     ap.add_argument("--step", type=float, default=0.02)
     ap.add_argument("--ms", type=int, default=40, help="ms per GIF frame")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--name", default="Pvol", help="arm label for the panel title and file name")
     a = ap.parse_args()
     dev = torch.device("cuda:0")
     pred, cfg, _, trunk, _ = load_model(a.ckpt, dev)
@@ -109,7 +110,8 @@ def main():
         print(f"{subject}: step {a.step:g} heart mean |dV| per step mean {d.mean():.4f} max {d.max():.4f}; "
               f"phi 0 vs 1 {np.abs(vols[0] - vols[-1])[heart].mean():.4f}; max GT-phi gap "
               f"{np.max(np.minimum(np.abs(phis - gphi), 1 - np.abs(phis - gphi))):.3f}", flush=True)
-        render(vols, gts, gphi, heart, phis, os.path.join(a.out, f"pvol_sweep_{subject}.gif"), a.ms, f"{cohort} / {subject}")
+        render(vols, gts, gphi, heart, phis, os.path.join(a.out, f"{a.name.lower()}_sweep_{subject}.gif"), a.ms,
+               f"{cohort} / {subject}", a.name)
     print("wrote", a.out)
 
 

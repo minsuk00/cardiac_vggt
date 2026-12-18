@@ -42,6 +42,8 @@
 > - **MIITT real RT (§8c, n = 3):** 0 holes; Volunteer2 and the AF patient within 7 pp of gated; Volunteer1
 >   fails in one of three windows (−12 pp); AF patient EF 49–52 %, just above R's per-beat range (39–48 %).
 >   Item 5 fails narrowly.
+> - **Pvol_int (§8f, 2026-12-18): no gain over Pvol; keep Pvol.** vs R_rerun: |ΔEF| n.s., |EDV| −1.8 ml,
+>   PSNR +0.44 dB, EF slope 0.90 (lowest of the P arms, within ~seed spread).
 
 Status: final (main eval, counterfactual 10/10, second Pvol seed, MIITT). Files: `temp/p146/phase_cmp/final_cf10.json`,
 `final_s2.json`, `slope_boot_s2.json`.
@@ -391,7 +393,30 @@ subject (`latent/scripts/phase_align_fig.py` → `temp/p146/figs/phi_alignment_m
 - Training and eval GT at fractional positions is a linear blend of two acquired phases, for R and P alike
   (`latent/train.py` `render_frac` / `oracle_episode`).
 
-### 8f. Arm Pvol_int (running, 2026-12-16)
+### 8f. Arm Pvol_int (2026-12-16; result 2026-12-18)
+
+**Result (MEASURED, 2026-12-18): Pvol_int is not better than Pvol. Keep Pvol (simpler).**
+- Same full eval as §7 (N = 60, 180 subjects × 2 rhythms, Task114 seg, 30/30 tasks, 360/360 EF rows).
+  Paired vs R_rerun: `temp/p146/phase_cmp/final_int.json` (arms R_rerun, Pvol, Pvol_seed1, Pvol_int; Pvol rows
+  reproduce `final_s2.json` exactly).
+- m60 absolute (Pvol / Pvol_seed1 / Pvol_int): |ΔEF| 3.06 / 2.68 / 3.05; slope af60 0.944 / 0.920 / 0.904,
+  hrv60 0.934 / 0.907 / 0.895; heart PSNR 30.64 / 30.51 / 30.49; |EDV| 6.33 / 6.27 / 6.47 ml;
+  |ESV| 3.04 / 2.56 / 3.32 ml. R_rerun: |ΔEF| 2.87, slope 0.997 / 0.985, PSNR 30.06, |EDV| 8.24, |ESV| 3.36.
+- Pvol_int − R_rerun, paired mean [95 % CI]: |ΔEF| (sweep q60) +0.14 [−0.18, +0.48] n.s.; |EDV| −1.77
+  [−2.51, −1.07]; |ESV| −0.04 [−0.85, +0.62] n.s.; heart PSNR +0.44 [+0.35, +0.53]; motion PSNR +0.42
+  [+0.32, +0.51]; holes 0. Rule §5: fails item 2 (bias, slope) like Pvol and Pvol_seed1; passes the rest.
+- vs the two Pvol seeds: inside their range on |ΔEF| and PSNR; EF slope 0.012–0.04 lower than both, |ESV|
+  gain over R gone (Pvol seeds −0.3 / −0.8 ml). Seed spread is ~0.025 on slope, so "worse" is not
+  established, but nothing is better. Ignore the matched VTC NMAE here (§4: GT timing + label leak).
+- Not done: integer-phase-target-only PSNR, §8e φ-alignment figure, slope bootstrap, direct Pvol_int − Pvol pairing.
+- The sampling weight (u ~ U[0,1) vs uniform over the 12 phases) and the no-blend GT changed together; no arm
+  isolates either (a "12 phases uniform" arm would).
+- Figures (`temp/p146/figs/`): `pvol_int_vs_R/R_vs_Pvol_int_bars_min.png` (R vs Pvol_int bars, from
+  `temp/p146/bars_r_vs_int_min.py`), `pvol_int_vs_R/{paired_effects,ef_scatter,cycle_parts,counterfactual}.png`
+  (`phase_figs.py --final final_int.json`); φ-sweep GIFs `sweep_int_{0.1,0.01}/pvol_int_sweep_{ACDC_patient102,MNMs_A1K2P5}.gif`
+  (`phase_sweep_gif.py --name Pvol_int`): smooth in φ (0.01-step max |ΔV| ≈ 2× mean), φ 0 vs 1 ≤ 0.0004.
+
+Design (2026-12-16):
 
 Pvol with one change, `--target int` (`latent/train_splat.py` `int_target`, `latent/phase_label.py`
 `int_phase`):
@@ -412,6 +437,12 @@ Pvol with one change, `--target int` (`latent/train_splat.py` `int_target`, `lat
 - Rebuild the LV-curve table with CineMA-acdc.
 - QC the train split visually: v3 QC'd val/test only. Write the result as a new v4 and leave v3 alone.
 - Then add the monotone fix (§8d) and re-check backward φ runs.
+
+**Update 2026-12-18 — split v4 built (main-repo docs/149, branch `data/split-v4`):**
+- Found while checking the train cines: many 12-frame cines (mostly CMRxRecon2025) do not close into one cycle (t11 stops before the LV refills, or the cine starts at ES), so the hrv/af t11 → t0 join and φ near the wrap are not a real heart. An original-data property (sha256-verified re-download).
+- `pooled_curated_v4.txt` = v3 minus 106 subjects with \|f(t11) − f(t0)\| ≥ 0.6 on the CineMA-acdc LV curve → 550 / 75 / 144. Threshold chosen by eye with the user.
+- The CineMA LV curves of all 875 v3 subjects are in `training/splits/cycle_check_v3_cinema.csv` (data/split-v4) — usable for the CineMA φ table (item 1).
+- Still open: the segmentation-quality visual QC of train (item 2's v3-style QC) was NOT done; v4 only removes non-closing cines. All results above are v2 / Task114.
 
 ## 9. Caveats
 - The matched query uses GT timing (and, for Pvol, the GT volume fraction).
