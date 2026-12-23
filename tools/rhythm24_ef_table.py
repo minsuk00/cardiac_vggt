@@ -12,11 +12,14 @@ import argparse
 import glob
 import json
 import os
+import sys
 
 import numpy as np
 from scipy.stats import linregress, wilcoxon
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "evaluation"))
+import paths  # noqa: E402
 REF = "fetal_cmr_4d"
 
 
@@ -34,8 +37,8 @@ def load(arm, ef="ef"):
             # Keep a subject whose EF is undefined (ef_dice: the LV vanished in >= 1 frame, so ESV
             # and EF are None). Its EDV and Dice ARE defined and are part of the method's record --
             # dropping it here would quietly remove the method's worst cases from every column.
-            if s.get("ef_gt") is None or s.get("edv_breath") is None:
-                continue
+            if s.get("ef_gt") is None or s.get("edv_breath") is None or s["subject"] in paths.qc_excluded():
+                continue                                           # score jsons made before v4 hold v3's 163
             D.setdefault(m, {})[(s["cohort"], s["subject"])] = s
     return D
 
@@ -76,6 +79,8 @@ def image_metrics(arm):
     """method -> mean unit-peak PSNR / SSIM / NCC over every scored subject of the arm's 5 cohorts."""
     out = {}
     for f in glob.glob(os.path.join(ROOT, "scratch", "eval", f"*_{arm}", "out", "*", "*", "metrics.json")):
+        if f.split("/")[-3] in paths.qc_excluded():                  # <cohort>/out/<subject>/<method>/metrics.json
+            continue
         j = json.load(open(f))
         if "breath_psnr_unit_peak_mean" in j:
             out.setdefault(f.split("/")[-2], []).append(
@@ -88,7 +93,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("arm")
     ap.add_argument("--json", default=None)
-    ap.add_argument("--ef", default="ef", help="ef (Task114) | ef_cinema_acdc (CineMA, docs/147 §16)")
+    ap.add_argument("--ef", default="ef_cinema_acdc", help="ef_cinema_acdc (docs/147 §16) | ef (Task114, older)")
     a = ap.parse_args()
     D = load(a.arm, a.ef)
     n_all = max(len(v) for v in D.values())

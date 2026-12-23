@@ -8,7 +8,8 @@
 > - **Cross-check:** a segmentation-free image metric (t11 vs t0 pixel distance) agrees with the LV rule (r = −0.80 with refill over 875 subjects); every excluded subject has image jump ≥ 1.55× the median frame step (closed cines: 95th pct 1.41) (§3).
 > - **Diversity cost:** all 16 centres and 4 pathology groups remain; scanner UIH umr680 is lost entirely; CIMAX and Sola keep 1 subject, umr670 keeps 2 (§6).
 > - **Lessons.** (i) Blinded AI-agent visual grading of small thumbnails UNDER-called truncation (53 of 143 metric-flagged subjects graded "closes", but their image metric says otherwise) — don't use it as the arbiter (§4). (ii) A relative rule ("jump ≥ k × the cine's largest frame step") was rejected: steep systole inflates the denominator and keeps flat, clearly truncated cines (§5).
-> - **Not done / open:** v4 is NOT wired into `default.yaml` or the eval engine (eval bundles are built on v2; score v4 by filtering subject ids). Results before 2026-12-18 are on v2/v3. Planned check (debate §7): paired v3-trained vs v4-trained arm on the v4 test set, per scanner, to measure the diversity cost.
+> - **LIVE since 2026-12-23 (user decision), as v5 = v4 minus 32 train subjects with a wrong CineMA GT segmentation (518/75/144; val/test unchanged; effect not measured):** wired into `default.yaml`, `train_final_518.sh`, the Dangi baseline and the eval defaults. Existing eval bundles are still v2-built; `paths.filter_by_split` / `qc_excluded` now drop the v3 and v4 exclusions, so val/test scoring is 75/144. v5 removes the last Sola subject; §6's diversity counts are v4's. Results before 2026-12-18 are on v2/v3.
+> - **Cost of training on v4 (measured, one seed, docs/148 §8g on exp/phase-query):** on the v4 test (144), v4-trained minus v3-trained: |ΔEF| +0.05 pp n.s., heart PSNR −0.15 dB, VTC NMAE +0.33 pp. The per-scanner split of this comparison is not done.
 
 ## 1. Background: why closure matters
 
@@ -107,6 +108,6 @@ python tools/cycle_check.py --metrics training/splits/cycle_check_v3_cinema.csv 
 
 ## 9. Open items
 
-- Wire v4 into training configs / eval scoring only when the user decides (eval bundles are v2-built; filter by `pooled_curated_v4.txt` ids).
+- DONE 2026-12-23: v4 wired into training configs / eval defaults (existing eval bundles are v2-built; filter by `pooled_curated_v4.txt` ids).
 - Re-report the phase-query study (docs/148) on v4; the Pvol_int N=60 eval launched 2026-12-17 runs on v2 test — stratify closed vs excluded subjects there.
 - Paired diversity check (§7 C).

@@ -57,7 +57,7 @@ def main():
     print(f"linked segs for {n} subjects -> {seg}")
     env = {**os.environ, "PYTHONPATH": f"{ROOT / 'training'}:{ROOT}", "SPLIT": "test"}
     r = subprocess.run([sys.executable, str(ROOT / "evaluation/src/engine/fetal4d_gate.py"), "assemble",
-                        "--split", "test", "--sources", *[f"{s}_{rhythm}12" for s in SOURCES], "--work-tag", TAG], env=env)
+                        "--segmenter", "task114", "--split", "test", "--sources", *[f"{s}_{rhythm}12" for s in SOURCES], "--work-tag", TAG], env=env)
     sys.exit(r.returncode)
 
 

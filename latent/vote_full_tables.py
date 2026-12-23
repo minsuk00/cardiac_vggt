@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """docs/138 §8 tables from the full-test N sweep (latent/eval_vote_full.py outputs).
 
-per_source : PSNR / hole / |dEF| / slope / VTC NMAE per model x rhythm x source x N, from <model>/summary_v3.json.
+per_source : PSNR / hole / |dEF| / slope / VTC NMAE per model x rhythm x source x N, from <model>/summary_v5*.json.
 paired     : per-bundle paired differences model - C2 (and L - R) per N, Wilcoxon. Unit = bundle
-             (split v3: 163 subjects x af60/hrv60 = 326, not independent -> p is optimistic).
+             (split v5: 144 subjects x af60/hrv60 = 288, not independent -> p is optimistic).
 
     python -m latent.vote_full_tables --root temp/owned1/vote_full
 """
@@ -25,8 +25,8 @@ EF = "ef"          # per-task EF dir, set by --ef
 
 
 def per_source(root):
-    sfx = "" if EF == "ef" else EF[2:]       # ef_cinema_acdc -> summary_v3_cinema_acdc.json (docs/147 §16)
-    S = {m: json.load(open(os.path.join(root, m, f"summary_v3{sfx}.json"))) for m in MODELS}   # eval_vote_full merge, split v3
+    sfx = "" if EF == "ef" else EF[2:]       # ef_cinema_acdc -> summary_v5_cinema_acdc.json (docs/147 §16)
+    S = {m: json.load(open(os.path.join(root, m, f"summary_v5{sfx}.json"))) for m in MODELS}   # eval_vote_full merge, v5 test
     for rh in ("af60", "hrv60"):
         srcs = sorted(S[MODELS[0]]["psnr"][rh]["per_source"])
         for src in ["all"] + srcs:
@@ -59,7 +59,7 @@ def load(root, m):
                 a = r["arms"].get(n) or {}
                 out[k][n + "_adef"] = abs(a["ef"] - g) if a.get("ef") is not None else np.nan
                 out[k][n + "_nmae"] = a["nmae"] if a.get("nmae") is not None else np.nan
-    qc = paths.qc_excluded()        # split v3 (docs/147 §15): tasks were run on v2's 180 test subjects
+    qc = paths.qc_excluded()        # -> split v5's test: tasks were run on v2's 180 test subjects
     return {k: v for k, v in out.items() if k[1] not in qc}
 
 
@@ -113,7 +113,7 @@ def main():
     global MODELS, EF
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="temp/owned1/vote_full")
-    ap.add_argument("--ef", default="ef", help="per-task EF dir: ef (Task114) | ef_cinema_acdc (CineMA, docs/147 §16; R/L/C2 only)")
+    ap.add_argument("--ef", default="ef_cinema_acdc", help="per-task EF dir: ef (Task114) | ef_cinema_acdc (CineMA, docs/147 §16; R/L/C2 only)")
     ap.add_argument("--r3", default="", help="docs/139: comma list of models to pair against --ref (e.g. Rref,R224s518)")
     ap.add_argument("--ref", default="R")
     a = ap.parse_args()

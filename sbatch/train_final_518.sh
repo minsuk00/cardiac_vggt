@@ -57,9 +57,9 @@ esac
 # (CONFIG is pinned in REQUEUE_STATE too); an override here would shadow the arm's config.
 RECIPE_OVERRIDES="max_epochs=300 \
 img_size=518 \
-split_file=training/splits/pooled_curated_v3.txt \
+split_file=training/splits/pooled_curated_v5.txt \
 dataset_name=curated898 \
-limit_train_batches=628 \
+limit_train_batches=518 \
 model.gradient_checkpointing=true \
 loss.volume.splat_res=518 \
 optim.optimizer.lr=${PEAK_LR} \
