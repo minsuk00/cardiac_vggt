@@ -11,7 +11,8 @@ oracle1 (each plane's oracle best frame for the target: cheat ceiling), gt.
 
   dump : volumes x heart ROI -> <out>/<cohort>__s<sidx>__<arm>__t<jj>_0000.nii.gz + ef_manifest.json
          (evaluation/src/score/ef_dice.py's layout) + psnr.json
-  # bash evaluation/src/engine/run_seg.sh <out> <seg>        (nnU-Net Task114 3d_fullres, untouched)
+  # SEG_CFG=3d_fullres bash evaluation/src/engine/run_seg.sh <out> <seg>   (Task114, pinned: run_seg's
+  #   CineMA default looks the crop ROI up in the eval bundles, and these dumps use the canonical val ROI)
   score: ef_dice.py's curve / ef_of / vols_of / dice -> summary.txt, rows.json, vtc.png, ef_scatter.png
 
     python -m latent.ef_eval dump --ckpt <last.pt> --ns 8,16 --out <dir>

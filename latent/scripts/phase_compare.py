@@ -40,6 +40,11 @@ from latent import train as L  # noqa: E402
 RH = ("af60", "hrv60")
 ARMS = ("m60",)            # N = 60 only (user decision 2026-12-11: all frames per slice; P evals re-run NS=60)
 TAU = 0.05
+# Scores to read, the same for every arm: CineMA-acdc, or EF_DIR=ef for the arms scored with Task114 (before
+# 2026-12-23). An arm without that dir fails, so the two segmenters are never compared with each other.
+EF_DIR = os.environ.get("EF_DIR", "ef_cinema_acdc")
+assert EF_DIR in ("ef", "ef_cinema_acdc"), EF_DIR
+SEG = EF_DIR[2:]                                                  # suffix of ef_seg / cf60_seg
 BUNDLES = os.path.join(L.ROOT, "temp", "owned1", "eval60_full")
 PARTS = (("ED", lambda p: (p < 0.05) | (p >= 0.95)), ("systole", lambda p: (p >= 0.05) & (p < 0.45)),
          ("ES", lambda p: (p >= 0.45) & (p < 0.55)), ("early_dia", lambda p: (p >= 0.55) & (p < 0.75)),
@@ -129,7 +134,7 @@ def boot(d, n=10000):
     return [float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))]
 
 
-def sweep_curve(td, cohort, sidx, n, arm="q60", seg="ef_seg"):
+def sweep_curve(td, cohort, sidx, n, arm="q60", seg="ef_seg" + SEG):
     sys.path.insert(0, os.path.join(L.ROOT, "evaluation", "src", "score"))
     import ef_dice as E
     cur, vox = E.curve(os.path.join(td, seg), cohort, sidx, arm, n)
@@ -145,15 +150,21 @@ def sweep_rec(c):
 def load_arm(name, d, cache):
     """-> {(subject, rh): rec}"""
     out = {}
+    sys.path.insert(0, os.path.join(L.ROOT, "evaluation"))
+    import paths
+    qc = paths.qc_excluded()
+    PL.use_table("latent/phase_lv_curves_cinema.json" if SEG else None)     # cycle-part strata, same segmenter
     for td in sorted(glob.glob(f"{d}/tasks/*_p*")):
         cohort = os.path.basename(td).rsplit("_p", 1)[0]
         rh = cohort.split("_")[1]
-        rows = {r["subject"]: r for r in json.load(open(f"{td}/ef/rows.json"))}
+        rows = {r["subject"]: r for r in json.load(open(f"{td}/{EF_DIR}/rows.json"))}
         mot = json.load(open(os.path.join(cache, name, os.path.basename(td) + ".json")))
         for f in sorted(glob.glob(f"{td}/test/*.json")):
             t = json.load(open(f))
             s = t["subject"]
-            if s not in rows:                                   # GT seg dropped by the scorer
+            if SEG and s in qc:                                 # CineMA: split v5's test (144); ef = the v2-era 180
+                continue
+            if s not in rows:                                  # GT seg dropped by the scorer
                 continue
             mp = f"{BUNDLES}/{cohort}/out/{s}/manifest.json"
             if not os.path.exists(mp):                          # split-v3 QC moved it (docs/147 §15); keep v2 n=180
@@ -183,11 +194,11 @@ def load_arm(name, d, cache):
                 rec[arm]["mpsnr"] = float(rec[arm]["mpsnr_t"].mean())
             if t.get("n_sweep"):
                 rec["q60"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], t["n_sweep"]))
-                if os.path.isdir(os.path.join(td, "cf60_seg")):            # counterfactual (eval_phase_static)
-                    rec["q60s"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], t["n_sweep"], "q60s", "cf60_seg"))
+                if os.path.isdir(os.path.join(td, "cf60_seg" + SEG)):      # counterfactual (eval_phase_static)
+                    rec["q60s"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], t["n_sweep"], "q60s", "cf60_seg" + SEG))
                     pa = json.load(open(os.path.join(td, "cf60_partners.json"))).get(s)
                     if pa is not None:                       # x60: partner's inputs, this subject's 60 matched phi
-                        rec["x60"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], len(t["targets"]), "x60", "cf60_seg"))
+                        rec["x60"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], len(t["targets"]), "x60", "cf60_seg" + SEG))
                         rec["partner"] = pa
             out[(s, rh)] = rec
     return out

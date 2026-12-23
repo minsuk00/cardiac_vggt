@@ -34,6 +34,7 @@ import numpy as np
 import torch
 from scipy.ndimage import gaussian_filter
 
+import latent.phase_label as PL
 import latent.train_splat as TSP
 from latent import train as L
 import latent.train_trunk as TT
@@ -49,6 +50,7 @@ def load_model(ckpt, dev):
     args = json.load(open(os.path.join(os.path.dirname(ckpt), "args.json")))
     sd = torch.load(ckpt, map_location=dev, weights_only=False)["model"]
     if "conf" in args:                                                              # train_splat arm
+        PL.use_table(args.get("phase_table"))                                       # phi table the arm trained on
         trunk, head, cfg = TSP.build(dev, args["conf"], args.get("rigid", False), args["window"], args.get("render", "splat"),
                                      not args.get("no_delta", False), args.get("img", 224), args.get("init", ""),
                                      args.get("splat_res", 0), args.get("phase", "off"))

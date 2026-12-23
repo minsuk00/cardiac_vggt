@@ -26,6 +26,7 @@ Resumes from <out>/last.pt (requeue-safe, SIGUSR1 -> save + exit).
     python -m latent.train_splat --out temp/owned1/vote/<arm> [--steps 30000] [arm flags]
 """
 import argparse
+import copy
 import json
 import os
 import random
@@ -50,7 +51,21 @@ MM = torch.tensor(L.rv.MM_PER_NORM)                                             
 # args that define the arm / schedule: a resume with any of them changed is refused
 ARM_KEYS = ("steps", "lr", "lr_frame", "lr_head", "k_range", "sample", "conf", "rigid", "render", "no_delta",
             "conf_loss", "n_frames", "heart_w", "window", "seed", "gtae", "fixed_episode",
-            "img", "init", "splat_res", "ref_sample", "max_frames", "gather_w", "ref_clean", "phase", "target")
+            "img", "init", "splat_res", "ref_sample", "max_frames", "gather_w", "ref_clean", "phase", "target",
+            "phase_table", "train_split", "val_split")
+
+
+def with_split(cfg, path):
+    """cfg with its split_file replaced (make_ds reads data.train's kwargs for every split); '' = cfg unchanged."""
+    if not path:
+        return cfg
+    assert os.path.exists(path), path
+    cfg = copy.deepcopy(cfg)
+    node = cfg["data"]["train"]                                # the 518 run's old layout: dataset.dataset_configs[0]
+    node = node["dataset"]["dataset_configs"][0] if "dataset" in node else node
+    assert "split_file" in node, list(node)
+    node["split_file"] = path
+    return cfg
 
 
 def init_ckpt(img, init=""):
@@ -270,6 +285,14 @@ def main(argv=None):
     ap.add_argument("--target", choices=("frame", "int"), default="frame",
                     help="training target: frame = the reference plane's target frame (blended GT); int = arm "
                          "Pvol_int: an acquired phase picked ~uniform in phi (PL.int_phase), GT not blended. Val unchanged")
+    ap.add_argument("--phase-table", default=None,
+                    help="repo-relative LV-curve table for phi (default with --phase: latent/phase_lv_curves_cinema.json, "
+                         "CineMA-acdc; '' = the older Task114 table). Saved in args.json; eval_vote.load_model reapplies it")
+    ap.add_argument("--train-split", default="training/splits/pooled_curated_v5.txt",
+                    help="split file for the TRAIN set ('' = the 518 run's pooled_curated_v2.txt)")
+    ap.add_argument("--val-split", default="training/splits/pooled_curated_v5.txt",
+                    help="split file for the VAL set, which picks best.pt ('' = pooled_curated_v2.txt, every arm "
+                         "before Pvol_cin_v5: val PSNR is not comparable between the two)")
     ap.add_argument("--val-every", type=int, default=2000)
     ap.add_argument("--eval-n", type=int, default=12)
     ap.add_argument("--eval-n2", type=int, default=60, help="second val N (logged, not used for best.pt); 0 = off")
@@ -285,6 +308,12 @@ def main(argv=None):
     ap.add_argument("--eval-only", default="", help="'init' or a ckpt: only evaluate the val set at --eval-n, into --out")
     a = ap.parse_args(argv)
     assert a.target == "frame" or a.phase != "off", "--target int needs --phase (R's anchored frame is the target)"
+    if a.phase_table is None and a.eval_only not in ("", "init"):      # the table the ckpt was trained on
+        a.phase_table = json.load(open(os.path.join(os.path.dirname(a.eval_only), "args.json"))).get("phase_table", "")
+    if a.phase_table is None:
+        a.phase_table = "latent/phase_lv_curves_cinema.json" if a.phase != "off" else ""
+    assert not a.phase_table or a.phase != "off", "--phase-table needs --phase"
+    PL.use_table(a.phase_table)
     k_lo, k_hi = (int(x) for x in a.k_range.split(","))
     cl = tuple(float(x) for x in a.conf_loss.split(",")) if a.conf_loss else None
     os.makedirs(a.out, exist_ok=True)
@@ -294,7 +323,7 @@ def main(argv=None):
     trunk, head, cfg = build(dev, a.conf, a.rigid, a.window, a.render, not a.no_delta, a.img, a.init, a.splat_res,
                              a.phase)
     resp_cfg = dict(cfg["data"]["augmentation"]["respiratory"])
-    vds = L.make_ds(cfg, "val")
+    vds = L.make_ds(with_split(cfg, a.val_split), "val")
     vsub = L.Subjects(vds, len(vds.subjects), seeded=True)
     val_items = [(i, vsub[i]) for i in stratified_indices(vds, a.n_per_source)]
     if a.eval_only:
@@ -316,7 +345,8 @@ def main(argv=None):
     start, best = 0, -1e9
     if os.path.exists(last):
         ck = torch.load(last, map_location=dev, weights_only=False)
-        old = {"phase": "off", "target": "frame", **ck["args"]}                    # ckpts from before arm P / Pvol_int
+        old = {"phase": "off", "target": "frame", "phase_table": "", "train_split": "", "val_split": "",
+               **ck["args"]}                                                        # ckpts from before these args
         diff = {k: (old.get(k), v) for k, v in vars(a).items() if k in ARM_KEYS and old.get(k) != v}
         if diff:
             raise SystemExit(f"resume config differs from {last}: {diff}")
@@ -346,7 +376,8 @@ def main(argv=None):
         val_items = val_items[:1]
         it = iter(lambda: val_items[0][1], None)
     else:
-        loader = torch.utils.data.DataLoader(L.Subjects(L.make_ds(cfg, "train"), a.steps), batch_size=None,
+        tds = L.make_ds(with_split(cfg, a.train_split), "train")
+        loader = torch.utils.data.DataLoader(L.Subjects(tds, a.steps), batch_size=None,
                                              num_workers=a.workers, collate_fn=lambda x: x,
                                              worker_init_fn=lambda w: random.seed(1000 + w + 7919 * start + a.seed),
                                              persistent_workers=a.workers > 0, prefetch_factor=2 if a.workers else None)

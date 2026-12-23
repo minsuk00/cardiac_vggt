@@ -1,4 +1,5 @@
-"""Cohort-agnostic biventricular metrics for the 1-frame recons, method-matched via nnU-Net Task114.
+"""Cohort-agnostic biventricular metrics for the 1-frame recons, method-matched via one segmenter:
+CineMA-acdc by default (docs/147 §10, §16); SEG_CFG=2d|3d_fullres = legacy nnU-Net Task114.
 
 Segments the recon (clean & breath arms) AND the GT with the SAME segmenter, so pred-vs-GT
 isolates recon quality (pseudo-truth, docs/17/24 method). Metrics per subject:
@@ -18,10 +19,11 @@ Two steps around one nnU-Net call:
 
 Full chain (all git-tracked; nnU-Net runs in the isolated `nnunet` env, wrapped by run_seg.sh):
   python evaluation/src/score/ef_dice.py dump  <input_dir> --method <m> --cohorts miitt ocmr acdc
-  bash   evaluation/src/engine/run_seg.sh         <input_dir> <seg_dir>      # nnU-Net Task114 2d
+  bash   evaluation/src/engine/run_seg.sh         <input_dir> <seg_dir>      # CineMA-acdc (SEG_CFG)
   python evaluation/src/score/ef_dice.py score <seg_dir> --input <input_dir>
-                                       # -> metric_results/<split>/_ef/<m>.json (per-cohort merge on re-runs)
-  python evaluation/src/score/ef_dice.py plot  metric_results/<split>/_ef/<m>.json --out <ef.png>
+                                       # -> metric_results/<split>/_ef_cinema_acdc/<m>.json (Task114: _ef/;
+                                       #    per-cohort merge on re-runs)
+  python evaluation/src/score/ef_dice.py plot  metric_results/<split>/_ef_cinema_acdc/<m>.json --out <ef.png>
 Then re-run score/aggregate.py (or run.py) to fold the _ef file into metric_results/<split>/<ds>/<m>.json.
 <split> = $SPLIT (default val) at dump time, recorded in the manifest so score writes the same split.
 """
@@ -107,9 +109,10 @@ def _roi_sha(cohort, subj):
     return paths.file_sha256(paths.heart_mask_pad(cohort, subj))
 
 
-# Which nnU-Net configuration this process scores with. MUST match run_seg.sh's SEG_CFG default,
-# and score() refuses a seg_dir stamped with anything else.
-SEG_CONFIG = os.environ.get("SEG_CFG", "3d_fullres")
+# Which segmenter this process scores with: "cinema_acdc" (default, docs/147 §10) or a Task114
+# nnU-Net config ("2d" / "3d_fullres"). MUST match run_seg.sh's SEG_CFG default, and score()
+# refuses a seg_dir stamped with anything else.
+SEG_CONFIG = paths.EF_SEG
 
 
 def _gt_seg_cached(cohort, subj, gt_sha):
@@ -325,9 +328,21 @@ def score(args):
     # dump() writes {"meta": {...}, "subjects": [...]}; a legacy dump is a bare list.
     meta = man.get("meta", {}) if isinstance(man, dict) else {}
     subj_list = man["subjects"] if isinstance(man, dict) else man
+    subj_list = [m for m in subj_list if m["subject"] not in paths.qc_excluded()]   # pre-v3 dumps (docs/147 §15)
     out = args.out or (str(paths.ef_summary(meta["method"], meta["split"])) if meta.get("method") else None)
     if not out and meta.get("method") != "__gt_only__":
         sys.exit("score: --out required (legacy manifest carries no method for the default path)")
+    # One segmenter per output file: score() merges per cohort into an existing file, so a CineMA
+    # run into a Task114 file (files before 2026-12-15 carry no seg_config = Task114) must refuse.
+    meta = {**meta, "seg_config": SEG_CONFIG}
+    if out and os.path.isfile(out):
+        try:
+            had = json.load(open(out)).get("meta", {}).get("seg_config")
+        except json.JSONDecodeError:
+            had = SEG_CONFIG     # unreadable -> replaced wholesale below
+        if (had or "task114") != SEG_CONFIG and not (had is None and SEG_CONFIG in paths.TASK114_CONFIGS):
+            sys.exit(f"score: {out} holds {had or 'Task114 (pre-2026-12-15)'} results, this run is "
+                     f"{SEG_CONFIG}; write to a fresh --out")
     from scipy import stats
     # Leftover segs from an EARLIER dump into the same seg_dir carry sidx's from a different
     # subject enumeration — they would be silently attributed to the wrong subject. The seg_dir
@@ -462,6 +477,11 @@ def score(args):
         except json.JSONDecodeError:
             print(f"  !! existing {out} unreadable — replacing it wholesale", file=sys.stderr)
     kept = sorted(set(prev.get("aggregate", {})) - set(agg))
+    stale = sorted({r.get("cohort") for r in prev.get("per_subject", [])
+                    if r.get("cohort") in kept and r.get("subject") in paths.qc_excluded()})
+    if stale:   # their aggregate blocks include split-v3-excluded subjects (docs/147 §15)
+        sys.exit(f"score: {out} holds pre-v3 results for cohort(s) {', '.join(stale)}; re-score them "
+                 f"in this run (--cohorts) or write to a fresh --out")
     if kept:
         print(f"  merging: keeping previous results for cohort(s) {', '.join(kept)}")
         agg = {**prev["aggregate"], **agg}

@@ -9,11 +9,11 @@ target marked. All frames come from the one pre-simulated 60-frame stream, so ca
 identical across N. Every one of the 60 reference-plane frames is a target.
 Arms: m<N> (the model) and frame (each plane's N=1 frame, reference plane = t, no model). Metrics as eval_vote.
 
-Work unit = task (cohort, part): <out>/tasks/<cohort>_p<k>/{test/<subj>.json, ef_in/, ef_seg/, ef/}.
+Work unit = task (cohort, part): <out>/tasks/<cohort>_p<k>/{test/<subj>.json, ef_in/, ef_seg_cinema_acdc/,
+ef_cinema_acdc/}. Arms scored before 2026-12-23 hold Task114 results in ef_seg/ and ef/ instead (merge --ef ef).
     python -m latent.eval_vote_full test     --ckpt <best.pt> --out <dir> --task <i>   (i < 10 * nparts)
     python -m latent.eval_vote_full manifest --out <dir> --task <i>
-    bash evaluation/src/engine/run_seg.sh <task>/ef_in <task>/ef_seg
-    python -m latent.ef_score_gt score --inp <task>/ef_in --seg <task>/ef_seg --out <task>/ef --figs <task>/ef
+    seg + score: see latent/vote_eval_full.sh
     python -m latent.eval_vote_full merge    --out <dir>
 """
 import argparse
@@ -21,6 +21,7 @@ import gc
 import glob
 import json
 import os
+import sys
 import tempfile
 import time
 import uuid
@@ -36,10 +37,14 @@ from latent.eval_af60_rand import P, rv
 from latent.eval_vote import load_model, metrics, timed, warm_time
 import latent.phase_label as PL
 
+sys.path.insert(0, os.path.join(L.ROOT, "evaluation"))
+import paths                                                                      # noqa: E402
+
 F60 = 60
 SOURCES = ("acdc", "cmrx2023", "cmrx2024", "cmrx2025", "mnms")
 COHORTS = [f"{s}_{r}" for s in SOURCES for r in ("af60", "hrv60")]
 N_SUBJ = {"acdc": 21, "cmrx2023": 26, "cmrx2024": 38, "cmrx2025": 46, "mnms": 49}
+N_TEST = 144                                                      # what merge reports with CineMA: split v4 / v5 test
 DEF_ROOT = os.path.join(L.ROOT, "temp", "owned1", "eval60_full")
 N_SWEEP = 24                                                      # arm P's deployable phi sweep (docs/145 §5)
 
@@ -190,12 +195,18 @@ def merge(a):
     recs, rows = [], []
     for td in tds:
         recs += [json.load(open(p)) for p in sorted(glob.glob(f"{td}/test/*.json"))]
-        rp = f"{td}/ef/rows.json"
-        if os.path.exists(rp):
-            cohort = os.path.basename(td).rsplit("_p", 1)[0]
-            rows += [dict(r, cohort=cohort, source=cohort.split("_")[0]) for r in json.load(open(rp))]
+        rp = f"{td}/{a.ef}/rows.json"
+        assert os.path.exists(rp), f"{rp} missing (not scored yet; --ef ef = the older Task114 scores)"
+        cohort = os.path.basename(td).rsplit("_p", 1)[0]
+        rows += [dict(r, cohort=cohort, source=cohort.split("_")[0]) for r in json.load(open(rp))]
     n_exp = 2 * sum(N_SUBJ.values())
+    if a.ef != "ef":                                  # CineMA scores: split v5's test (= v4's); ef = the v2-era 180
+        qc = paths.qc_excluded()
+        recs = [r for r in recs if r["subject"] not in qc]
+        rows = [r for r in rows if r["subject"] not in qc]
+        n_exp = 2 * N_TEST
     print(f"test jsons {len(recs)}/{n_exp}, EF rows {len(rows)}/{n_exp} (GT-seg drops are logged by the scorer)")
+    assert len(recs) == n_exp and len({(r["cohort"], r["subject"]) for r in recs}) == n_exp, "test jsons missing or duplicated"
     arms = sorted(recs[0]["mean"], key=lambda s: (s != "frame", int(s[1:]) if s[0] == "m" and s[1:].isdigit() else 0))
 
     def avg(rr):
@@ -214,7 +225,8 @@ def merge(a):
         out["ef"][rh] = {"all": {arm: ef_stats(es, arm) for arm in arms} if es else {},
                          "per_source": {s: {arm: ef_stats([r for r in es if r["source"] == s], arm) for arm in arms}
                                         for s in SOURCES if any(r["source"] == s for r in es)}}
-    json.dump(out, open(os.path.join(a.out, "summary.json"), "w"), indent=1)
+    name = "summary.json" if a.ef == "ef" else f"summary_v5{a.ef[2:]}.json"
+    json.dump(out, open(os.path.join(a.out, name), "w"), indent=1)
     for rh in out["psnr"]:
         print(f"\n== {rh}: n_test {out['psnr'][rh]['n']}")
         print(f"{'arm':7}{'PSNR':>7}{'hole':>7}{'|dEF|':>7}{'slope':>7}{'bias':>7}{'NMAE':>7}{'DiceED':>8}{'n_ef':>6}")
@@ -233,6 +245,8 @@ def main():
     ap.add_argument("--task", type=int, default=0); ap.add_argument("--nparts", type=int, default=3)
     ap.add_argument("--ns", default="1,6,12,24,60")
     ap.add_argument("--max-targets", type=int, default=0, help="SMOKE only: first n targets (0 = all 60)")
+    ap.add_argument("--ef", choices=("ef_cinema_acdc", "ef"), default="ef_cinema_acdc",
+                    help="merge: which scores to read; ef = Task114, arms scored before 2026-12-23")
     a = ap.parse_args()
     if a.cmd != "test":
         return manifest(a) if a.cmd == "manifest" else merge(a)

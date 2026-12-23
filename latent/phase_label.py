@@ -16,7 +16,8 @@ import torch
 T = 12
 NF = 8
 MODES = ("time2", "time3", "vol")
-TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "phase_lv_curves.json")
+DEFAULT_TABLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "phase_lv_curves.json")   # Task114
+TABLE = DEFAULT_TABLE
 
 
 def rel_path(seq_name):
@@ -27,12 +28,24 @@ def rel_path(seq_name):
     return s[:-len("_sax")]
 
 
-def load_table(path=TABLE):
-    """{seq-name suffix: LV curve}; keys as rel_path with '/' -> '_' (how MRIDataset builds seq_name)."""
+def load_table(path=None):
+    """{seq-name suffix: LV curve}; keys as rel_path with '/' -> '_' (how MRIDataset builds seq_name).
+    path None = the current TABLE (read at call time, so use_table applies)."""
+    path = path or TABLE
     return {k.replace("/", "_"): np.asarray(v, dtype=np.float64) for k, v in json.load(open(path)).items()}
 
 
 _TAB = None
+
+
+def use_table(path):
+    """Point lv_curve / lv_curve_rel at another table (train_splat --phase-table; eval reads it from args.json).
+    path = repo-relative; None / "" = the default (Task114) table. The cache is dropped whenever the table changes."""
+    global TABLE, _TAB
+    new = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), path) if path else DEFAULT_TABLE
+    assert os.path.exists(new), new
+    if new != TABLE:
+        TABLE, _TAB = new, None
 
 
 def lv_curve(seq_name):

@@ -77,15 +77,24 @@ def run(a, pred, cfg, dev, trunk, phase):
     td = os.path.join(a.out, "tasks", f"{cohort}_p{k}")
     sd_in = os.path.join(td, "cf60_in"); os.makedirs(sd_in, exist_ok=True)
     mp = os.path.join(sd_in, "ef_manifest.json")
+    # sidx must be the one eval_vote_full stored: phase_compare reads these masks by it (another --root = other sidx)
+    mine = allsub[k::a.nparts]
+    for s in mine:
+        got = json.load(open(os.path.join(td, "test", f"{s}.json")))["sidx"]
+        assert got == allsub.index(s), f"{s}: sidx {allsub.index(s)} here, {got} in test/ -> wrong --root"
+    pas = {s: partner(a.root, cohort, allsub, s) for s in mine}
+    subs = [{"cohort": cohort, "subject": s, "sidx": allsub.index(s),
+             "roi_subject": {"x60": pas[s]} if pas[s] else {}} for s in mine]     # x60 = the partner's geometry
     if not os.path.exists(mp):
-        json.dump({"meta": {"method": "eval_phase_static", "dump_id": uuid.uuid4().hex}, "subjects": []}, open(mp, "w"))
+        json.dump({"meta": {"method": "eval_phase_static", "dump_id": uuid.uuid4().hex}, "subjects": subs}, open(mp, "w"))
+    assert json.load(open(mp))["subjects"] == subs, f"{mp} is from another run (Task114-era or other table): use a fresh --out"
     done = os.path.join(td, "cf60_done.json")
     fin = json.load(open(done)) if os.path.exists(done) else []
-    for subj in allsub[k::a.nparts]:
+    for subj in mine:
         if subj in fin:
             continue
         sidx = allsub.index(subj)
-        pa = partner(a.root, cohort, allsub, subj)
+        pa = pas[subj]
         with tempfile.TemporaryDirectory() as tmp:
             me = load_subject(a, cfg, dev, cohort, subj, tmp)
             lv = PL.lv_curve_rel(me["man"]["rel_path"])

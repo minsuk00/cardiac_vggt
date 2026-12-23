@@ -44,6 +44,10 @@
 >   Item 5 fails narrowly.
 > - **Pvol_int (§8f, 2026-12-18): no gain over Pvol; keep Pvol.** vs R_rerun: |ΔEF| n.s., |EDV| −1.8 ml,
 >   PSNR +0.44 dB, EF slope 0.90 (lowest of the P arms, within ~seed spread).
+> - **CineMA φ and split v4 adopted (§8g, user decision 2026-12-23). `Pvol_cin_v4` is the current model.**
+>   No loss detected with CineMA φ instead of Task114 φ, but no gain either: the |ΔEF| sign flips with the control
+>   seed (−0.21 vs Pvol, +0.17 n.s. vs Pvol_seed1). Training on v4: no |ΔEF| change detected, PSNR −0.15 dB,
+>   NMAE +0.33 pp on the v4 test. One seed each, Task114 scoring.
 
 Status: final (main eval, counterfactual 10/10, second Pvol seed, MIITT). Files: `temp/p146/phase_cmp/final_cf10.json`,
 `final_s2.json`, `slope_boot_s2.json`.
@@ -443,6 +447,57 @@ Pvol with one change, `--target int` (`latent/train_splat.py` `int_target`, `lat
 - `pooled_curated_v4.txt` = v3 minus 106 subjects with \|f(t11) − f(t0)\| ≥ 0.6 on the CineMA-acdc LV curve → 550 / 75 / 144. Threshold chosen by eye with the user.
 - The CineMA LV curves of all 875 v3 subjects are in `training/splits/cycle_check_v3_cinema.csv` (data/split-v4) — usable for the CineMA φ table (item 1).
 - Still open: the segmentation-quality visual QC of train (item 2's v3-style QC) was NOT done; v4 only removes non-closing cines. All results above are v2 / Task114.
+
+### 8g. CineMA φ (Pvol_cin) and split v4 (Pvol_cin_v4) (2026-12-22)
+
+**Decision (user, 2026-12-23): CineMA for φ and for scoring, and split v4, from here on.** `Pvol_cin_v4` is the
+current model.
+
+- `Pvol_cin` = Pvol with the φ table from CineMA-acdc LV curves (`latent/phase_lv_curves_cinema.json`).
+- `Pvol_cin_v4` = Pvol_cin trained on split v4 (550 subjects instead of 628).
+- Same seed 0, 30k steps and full eval as §7 (180 v2-test subjects × 2 rhythms, N = 60), **scored with Task114**
+  so that they pair with the earlier arms. Do not mix these numbers with CineMA-scored tables.
+
+m60 absolute, 180 subjects:
+
+| arm | \|ΔEF\| | slope af60 / hrv60 | heart PSNR |
+|---|---|---|---|
+| Pvol | 3.06 | 0.944 / 0.934 | 30.64 |
+| Pvol_seed1 | 2.68 | 0.920 / 0.907 | 30.51 |
+| Pvol_cin | 2.84 | 0.93 / 0.93 | 30.74 |
+| Pvol_cin_v4 | 2.87 | 0.923 / 0.912 | 30.57 |
+
+Paired mean [95 % CI]:
+
+| metric | Pvol_cin − Pvol (180) | Pvol_cin_v4 − Pvol_cin (v4 test, 144) |
+|---|---|---|
+| \|ΔEF\| pp | −0.21 [−0.36, −0.06] | +0.05 [−0.12, +0.24] |
+| \|EDV\| ml | −0.58 [−0.95, −0.22] | +0.12 [−0.24, +0.50] |
+| \|ESV\| ml | −0.25 [−0.43, −0.08] | +0.25 [+0.05, +0.47] |
+| VTC NMAE pp | – | +0.33 [+0.21, +0.45] |
+| heart PSNR dB | +0.10 [+0.05, +0.16] | −0.15 [−0.18, −0.11] |
+| motion PSNR dB | +0.10 | −0.14 [−0.17, −0.11] |
+| holes | 0 | 0 |
+
+- **φ source:** no loss detected; do not claim a gain. Against Pvol_seed1 instead of Pvol, |ΔEF| is +0.17
+  [−0.03, +0.36] and PSNR +0.23 dB. Only |EDV| (−0.58 ml) is larger than the Pvol seed gap (0.06 ml).
+- **NMAE favours every P arm over R / C2:** the matched query φ is the subject's GT LV fraction (§9). Scoring with
+  CineMA what was trained with CineMA φ makes this coupling stronger. Compare across model families on sweep EF.
+- **`Pvol_cin_v4` is not purely v4-trained:** it starts from the 224 checkpoint trained on a v2-based split, and its
+  best.pt was picked on v2 val (90), 15 of which are not in v4. From `Pvol_cin_v5` on, val is v5 too.
+- **v4:** the PSNR and |ESV| losses are about seed size (Pvol_seed1 vs Pvol on the same 144: 0.11 dB, 0.47 ml).
+  The NMAE loss is larger than that seed gap (0.04). HYPOTHESIS: fewer training subjects; no arm isolates it and
+  v4 has one seed. v4 is adopted because its GT cines close into a cycle, not for a score gain.
+- Files: `temp/p146/phase_cmp/final_cin.json`, `final_cin_v4.json`; v4-test subset `temp/p146/cmp_v4_subset.py`.
+- **Split v5 for future training** = v4 minus 32 train subjects whose CineMA GT segmentation, hence φ label, is
+  wrong (visual QC): 518/75/144, val/test identical to v4. `Pvol_cin_v4` was trained WITH these 32; no arm is
+  trained on v5 yet, so the effect is not measured.
+- **Code defaults from 2026-12-23:** `train_splat --phase` uses the CineMA table, `--train-split` and `--val-split`
+  split v5 (arm `Pvol_cin_v5`). `vote_train.sh` pins the older arms to what they were trained on. Checkpoints without
+  `phase_table` in `args.json` still evaluate with the Task114 table.
+- **Scoring from 2026-12-23:** `vote_eval_full.sh` / `phase_static.sh` segment with CineMA-acdc into
+  `ef_seg_cinema_acdc/`, `ef_cinema_acdc/`, `cf60_seg_cinema_acdc/`; `merge` and `phase_compare.py` read those by
+  default and report the v5 test (144). Every arm in this doc has only Task114 scores: read them with `merge --ef ef` / `EF_DIR=ef`.
 
 ## 9. Caveats
 - The matched query uses GT timing (and, for Pvol, the GT volume fraction).

@@ -10,12 +10,13 @@ the N-frame consecutive window holding t (latent.ef_eval_seq.ref_window, only t 
 N-frame consecutive window (centre ~ rng(name seed), latent.eval_vote_full.nested), as in eval_vote_full. N = 60.
 Arms: <arm name> (the model), 'frame' (no model: each plane's window-centre frame, reference plane = t), 'gated'
 (the gated cine, 30 phases, same canonical preprocessing). All volumes x content x heart ROI (RT / gated heart_roi,
-max over time, + 7 px in-plane) -> one nnU-Net input dir (ef_dice layout, cohort 'miitt').
+max over time, + 7 px in-plane) -> one segmenter input dir (ef_dice layout, cohort 'miitt'), scored with CineMA-acdc.
 
     python -m latent.eval_miitt_rt recon --ckpt <best.pt> --arm R336 --out temp/owned1/miitt_rt
     python -m latent.eval_miitt_rt refs --out temp/owned1/miitt_rt
     python -m latent.eval_miitt_rt manifest --out temp/owned1/miitt_rt
-    bash evaluation/src/engine/run_seg.sh temp/owned1/miitt_rt/ef_in temp/owned1/miitt_rt/ef_seg
+    SEG_CFG=cinema_acdc CINEMA_ROI_ROOTS=temp/owned1/miitt_rt/roi \
+        bash evaluation/src/engine/run_seg.sh temp/owned1/miitt_rt/ef_in temp/owned1/miitt_rt/ef_seg_cinema_acdc
     python -m latent.eval_miitt_rt score --out temp/owned1/miitt_rt
 """
 import argparse
@@ -183,7 +184,21 @@ def refs(a):
         print(f"refs {s}: frame x{TARGETS}, gated x{g.shape[0]}", flush=True)
 
 
+def write_rois(a):
+    """<out>/roi/miitt/out/<s>/mask_heart_pad10.nii.gz: where seg_cinema centres its in-plane crop. One box per
+    subject covers the RT and the gated volumes (different D), so the ROI is the in-plane union of both hearts."""
+    for s in SUBJECTS:
+        r = roi_canon(s, "realtime", rt.INPLANE_MM_RT)
+        m = np.repeat((r.any(0) | roi_canon(s, "gated", GATED_MM).any(0))[None], len(r), 0)
+        dz = json.load(open(sorted(glob.glob(os.path.join(a.out, "recon", "*", f"{s}.json")))[0]))["dz_mm"]
+        p = os.path.join(a.out, "roi", COHORT, "out", s, "mask_heart_pad10.nii.gz")
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        nib.save(nib.Nifti1Image(np.ascontiguousarray(m.transpose(2, 1, 0).astype(np.uint8)),
+                                 np.diag([rt.rv.INPLANE_MM, rt.rv.INPLANE_MM, dz, 1.0])), p)
+
+
 def manifest(a):
+    write_rois(a)
     arms, arm_T = [], {}
     for d in sorted(glob.glob(os.path.join(a.out, "recon", "*"))):
         r = json.load(open(sorted(glob.glob(os.path.join(d, "*.json")))[0]))
@@ -217,7 +232,7 @@ def beats(c, min_gap=12):
 def score(a):
     sys.path[:0] = [os.path.join(TT.L.ROOT, "evaluation", "src", "score")]
     import ef_dice as E
-    seg = os.path.join(a.out, "ef_seg")
+    seg = os.path.join(a.out, "ef_seg_cinema_acdc")        # Task114 results from before 2026-12-23: ef_seg/, rows.json
     man = json.load(open(os.path.join(a.out, "ef_in", "ef_manifest.json")))
     assert open(f"{seg}/ef_dump_id").read().strip() == man["meta"]["dump_id"]
     rows = []
@@ -239,7 +254,7 @@ def score(a):
                               "beat_ef_sd": float(np.std([b[2] for b in bt])) if len(bt) > 1 else None,
                               "sec_wall": rec.get("sec_wall_median"), "hole": rec.get("hole_mean")}
         rows.append(r)
-    json.dump(rows, open(os.path.join(a.out, "rows.json"), "w"), indent=1)
+    json.dump(rows, open(os.path.join(a.out, "rows_cinema_acdc.json"), "w"), indent=1)
     for r in rows:
         gd = r["gated"]
         print(f"\n{r['subject']}: gated EF {gd['ef']:.1f}  EDV {gd['edv']:.0f}  ESV {gd['esv']:.0f} mL")

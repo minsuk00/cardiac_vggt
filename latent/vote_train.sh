@@ -49,10 +49,23 @@ case "$ARM" in
   Pvol)     FLAGS="--sample rand --phase vol" ;;
   # Pvol with an acquired-phase target picked ~uniform in phi (no blended GT); control = Pvol / Pvol_seed1
   Pvol_int) FLAGS="--sample rand --phase vol --target int" ;;
+  # Pvol with the phi table from CineMA-acdc LV curves (control = Pvol); + train on split v4 (control = Pvol_cin)
+  Pvol_cin)    FLAGS="--sample rand --phase vol --phase-table latent/phase_lv_curves_cinema.json" ;;
+  Pvol_cin_v4) FLAGS="--sample rand --phase vol --phase-table latent/phase_lv_curves_cinema.json --train-split training/splits/pooled_curated_v4.txt" ;;
+  # STANDARD: Pvol_cin_v4 without the 32 train subjects whose CineMA GT seg (hence phi) is wrong
+  Pvol_cin_v5) FLAGS="--sample rand --phase vol --phase-table latent/phase_lv_curves_cinema.json --train-split training/splits/pooled_curated_v5.txt" ;;
   R336)     FLAGS="--sample rand --img 336 --splat-res 336" ;;
   R518)     FLAGS="--sample rand --img 518 --splat-res 518 --max-frames 160" ;;
   R224s518) FLAGS="--sample rand --splat-res 518" ;;
   *) echo "bad ARM=$ARM"; exit 1 ;;
+esac
+# train_splat now defaults to the CineMA phi table + split v5, train and val (= Pvol_cin_v5, the standard arm). The
+# arms trained before that keep what they were trained on: Task114 table, v2/v3 train split (628), v2 val (90).
+case "$ARM" in
+  Pvol_cin_v5) ;;
+  Pvol_cin_v4) FLAGS="$FLAGS --val-split=" ;;
+  Pvol_cin)    FLAGS="$FLAGS --train-split= --val-split=" ;;
+  *)           FLAGS="$FLAGS --phase-table= --train-split= --val-split=" ;;
 esac
 PY=/home/minsukc/micromamba/envs/svr/bin/python
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
