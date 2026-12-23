@@ -14,8 +14,8 @@ Method (docs/34/35): the paper's cross-slice synchronisation correlates slices w
 in 3D, which parallel SAX slices never do (measured 106 deg ED scatter, docs/34) — so, as on the
 MIITT real-time pilot, each slice is anchored to its own ED found from the LV blood-pool AREA
 (Akesson et al. 2025, CPFI, doi 10.1111/cpf.70027: ED = area local maximum), measured with the
-public nnU-Net Task114 segmenter — the same net the scorer uses, run on the INPUT frames (never on
-GT: the bundle's heart_seg carries GT frame order, which is the label the roll hides). The paper's
+segmenter the scorer uses — CineMA-acdc from 2026-12-23, nnU-Net Task114 before (--segmenter task114;
+neither is part of the published method) — run on the INPUT frames (never on GT: the bundle's heart_seg carries GT frame order, which is the label the roll hides). The paper's
 per-slice heart-rate step (x-f Fourier peak) is not exercised: with one full cycle of 12 frames the
 period is the window length by construction (measured on 380 slices), so R-R is a nominal
 constant (1.0 s; CMRxRecon ships no timing) and theta = 2pi * ((f - f_ED) mod NCP) / NCP, where
@@ -28,9 +28,9 @@ Slices with
 no segmentable LV (base/apex, a physical limit — docs/35 par.6) keep offset 0 and are left to the
 engine's robust statistics, exactly as on the MIITT pilot.
 
-Stages (nnU-Net lives in the isolated `nnunet` env, so segmentation is one batched call):
-    dump     -> write stack4d + per-frame nnU-Net inputs for every subject into a shared dir
-    seg      -> nnUNet_predict over that dir (GPU; seconds per subject)
+Stages (the segmenter lives in its own env, so segmentation is one batched call):
+    dump     -> write stack4d + per-frame segmenter inputs for every subject into a shared dir
+    seg      -> CineMA-acdc (or nnUNet_predict) over that dir (GPU; seconds per subject)
     assemble -> LV area per (slice, frame) -> ED -> cardphase/rrintervals/gate.json
 
     PYTHONPATH=training:. python evaluation/src/engine/fetal4d_gate.py dump     --split val [--sources ..] [--subjects ..]
@@ -41,8 +41,10 @@ import argparse
 import glob
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 import nibabel as nib
 import numpy as np
@@ -130,10 +132,16 @@ def load_rolled(ds, subj):
 
 
 def dump(args):
+    todo = subjects_of(args)
+    check_regate(args, todo)
+    if args.segmenter == "cinema_acdc":
+        no_roi = [f"{ds}/{s}" for ds, s in todo if not heart_roi(ds, s).is_file()]
+        if no_roi:                                # before the live gate/stack4d is rewritten below
+            sys.exit(f"dump: no mask_heart_pad10 for {no_roi[:3]} ({len(no_roi)}). Nothing was written.")
     inp = work_root(args) / "in"
     inp.mkdir(parents=True, exist_ok=True)
     n = 0
-    for ds, subj in subjects_of(args):
+    for ds, subj in todo:
         arr, aff, man = load_rolled(ds, subj)
         gd = gate_dir(ds, subj); gd.mkdir(parents=True, exist_ok=True)
         # The 4D header's time pixdim IS the frame duration reconstructCardiac uses for its
@@ -157,12 +165,70 @@ def dump(args):
     print(f"dump: {n} subjects -> {inp}")
 
 
+def seg_dir(args):
+    return work_root(args) / ("seg" if args.segmenter == "task114" else "seg_cinema_acdc")
+
+
+def check_regate(args, todo):
+    """Refuse, before anything is written, to give a subject a gate from another segmenter while the reconstruction
+    made from its old gate is still there: run_baselines would skip that subject as done and the two would be mixed."""
+    bad = []
+    for ds, subj in todo:
+        g = gate_dir(ds, subj) / "gate.json"
+        if g.is_file() and paths.recon_stamp(ds, subj, ARM, "breath").is_file():
+            old = "task114" if json.load(open(g))["segmenter"].startswith("nnU-Net") else "cinema_acdc"
+            if old != args.segmenter:
+                bad.append(f"{ds}/{subj} ({old})")
+    if bad:
+        sys.exit(f"{len(bad)} subjects already have a reconstruction from another gate segmenter, e.g. {bad[0]}: move "
+                 f"their {ARM}/ dirs aside first, or pass the old --segmenter. Nothing was written.")
+
+
+def heart_roi(ds, subj):
+    return paths.subject_dir(ds, subj) / "mask_heart_pad10.nii.gz"
+
+
+def seg_cinema(todo, inp, out):
+    """CineMA-acdc through the scorer's seg_cinema.py, using its '<key>_t<k>' + '<key>_roi' input layout. The ROI
+    (the bundle's mask_heart_pad10) only centres the in-plane crop; the engine already gets mask_heart itself.
+    Only `todo` is segmented (the work dir can hold subjects since dropped from the split); a seg older than its
+    input is redone (`dump` rewrites the inputs)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tin, tout, names = os.path.join(tmp, "in"), os.path.join(tmp, "seg"), {}
+        os.makedirs(tin)
+        for ds, subj in todo:
+            key = f"{ds}__{subj}"
+            files = sorted(inp.glob(f"{key}__f*_0000.nii.gz"))
+            if not files:
+                sys.exit(f"seg: no inputs for {ds}/{subj} in {inp} — run dump first")
+            os.symlink(heart_roi(ds, subj).resolve(strict=True), os.path.join(tin, f"{key}_roi.nii.gz"))
+            for f in files:
+                stem = f.name[:-len("_0000.nii.gz")]                 # <ds>__<subj>__f<k>
+                old = out / f"{stem}.nii.gz"
+                if old.is_file() and old.stat().st_mtime >= f.stat().st_mtime:
+                    continue
+                k = stem.rsplit("__f", 1)[1]
+                os.symlink(f.resolve(), os.path.join(tin, f"{key}_t{k}_0000.nii.gz"))
+                names[f"{key}_t{k}.nii.gz"] = f"{stem}.nii.gz"
+        if not names:
+            return
+        eng = os.path.join(ROOT, "evaluation/src/engine")
+        subprocess.run(["bash", "-c", f"source '{eng}/cinema_env.sh' && OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 "
+                        f"\"$CINEMA_PY\" '{eng}/seg_cinema.py' '{tin}' '{tout}'"], check=True)
+        for src, dst in names.items():
+            shutil.copyfile(os.path.join(tout, src), out / f".{dst}")
+            os.replace(out / f".{dst}", out / dst)
+
+
 def seg(args):
-    inp, out = work_root(args) / "in", work_root(args) / "seg"
+    inp, out = work_root(args) / "in", seg_dir(args)
     out.mkdir(parents=True, exist_ok=True)
     if not list(inp.glob("*_0000.nii.gz")):
         sys.exit(f"seg: nothing in {inp} — run dump first")
-    cmd = (f"source '{ENV_SH}' && nnUNet_predict -i '{inp}' -o '{out}' -t 114 -m 2d "
+    if args.segmenter == "cinema_acdc":
+        print(f"[seg] CineMA-acdc  in={inp}  out={out}", flush=True)
+        return seg_cinema(subjects_of(args), inp, out)
+    cmd =(f"source '{ENV_SH}' && nnUNet_predict -i '{inp}' -o '{out}' -t 114 -m 2d "
            f"-tr nnUNetTrainerV2_MMS")
     print(f"[seg] Task114 2d nnUNetTrainerV2_MMS  in={inp}  out={out}", flush=True)
     subprocess.run(["micromamba", "run", "-n", "nnunet", "bash", "-c", cmd], check=True)
@@ -180,7 +246,9 @@ def detect_ed(area):
 
 
 def assemble(args):
-    segdir = work_root(args) / "seg"
+    segdir = seg_dir(args)
+    if not args.oracle:
+        check_regate(args, subjects_of(args))
     summary = []
     for ds, subj in subjects_of(args):
         man = json.load(open(paths.manifest(ds, subj)))
@@ -287,7 +355,10 @@ def assemble(args):
                 "gater": ("oracle_balanced" if (args.oracle and args.balanced)
                           else "oracle" if args.oracle else "self"),
                 "arm": arm,
-                "segmenter": "nnU-Net Task114 2d nnUNetTrainerV2_MMS on rolled/ input frames (full FOV)",
+                "segmenter": ("none (oracle)" if args.oracle else
+                              "nnU-Net Task114 2d nnUNetTrainerV2_MMS on rolled/ input frames (full FOV)"
+                              if args.segmenter == "task114" else
+                              "CineMA-acdc on rolled/ input frames (crop centred on mask_heart_pad10)"),
                 "ed_rule": "LV-area (label 1) argmax over the single circular cycle, no smoothing; no LV -> offset 0",
                 "theta": ("2*pi*rank_quantize(rhythm.pos_per_plane)/T -- TRUE per-slice RANK ORDER "
                           "of the 12 frames, forced onto a bijection with the 12 output bins "
@@ -319,6 +390,9 @@ def main():
                          "split). Give a NEW experiment its own tag: the default dir holds the live "
                          "campaign's gating data, `dump` overwrites inputs without a guard, and "
                          "`seg` scans the whole directory.")
+    ap.add_argument("--segmenter", choices=["cinema_acdc", "task114"], default="cinema_acdc",
+                    help="seg / assemble: LV segmenter of the ED anchor. task114 = every gate made before "
+                         "2026-12-23 (segs in seg/; CineMA writes seg_cinema_acdc/).")
     ap.add_argument("--oracle", action="store_true",
                     help="assemble only: take theta from the bundle's rhythm truth manifest "
                          "(TRUE per-frame cardiac phase) instead of the nnU-Net LV-area anchor, and "

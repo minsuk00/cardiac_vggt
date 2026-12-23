@@ -109,7 +109,7 @@ def main():
     if dump:
         man = json.load(open(os.path.join(a.input_dir, "ef_manifest.json")))
         subs = man["subjects"] if isinstance(man, dict) else man
-        who = {(s["cohort"], int(s["sidx"])): s["subject"] for s in subs}
+        who = {(s["cohort"], int(s["sidx"])): s for s in subs}
     files = sorted(f for f in os.listdir(a.input_dir) if f.endswith("_0000.nii.gz"))
     os.makedirs(a.seg_dir, exist_ok=True)
     dev = torch.device("cuda")
@@ -124,10 +124,12 @@ def main():
             continue
         stem = f[:-len("_0000.nii.gz")]
         if dump:
-            cohort, s, _arm, _t = stem.split("__")
-            key = (cohort, int(s[1:]))
-            if key not in who:
+            cohort, s, arm, _t = stem.split("__")
+            ent = who.get((cohort, int(s[1:])))
+            if ent is None:
                 sys.exit(f"seg_cinema: {f} has no ef_manifest entry")
+            # optional per-arm "roi_subject": volumes in another subject's geometry (eval_phase_static x60)
+            key = (cohort, ent.get("roi_subject", {}).get(arm, ent["subject"]))
             rp = None
         else:
             key = stem.rsplit("_t", 1)[0]
@@ -140,7 +142,7 @@ def main():
         sp = tuple(float(v) for v in im.header.get_zooms()[:3])
         if key not in boxes:
             if dump:
-                rp = roi_path(key[0], who[key])
+                rp = roi_path(*key)
             roi = np.asarray(nib.load(rp).dataobj).astype(np.float32)
             if roi.sum() == 0:
                 sys.exit(f"seg_cinema: empty ROI {rp}")

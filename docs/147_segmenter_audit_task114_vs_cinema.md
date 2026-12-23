@@ -609,6 +609,7 @@ The conclusions do not depend on which list is used. The Task114 list already re
 - Latent probes whose dumps use a canonical or own ROI (`latent/ef_eval.py`, `latent/eval_miitt_rt.py`, `latent/scripts/e518_chain.sh`) are pinned to `SEG_CFG=3d_fullres`: `seg_cinema.py` cannot find a `mask_heart_pad10` for them.
 - `ef_dice.py` stamps `seg_config` in each summary and refuses to merge into a file written by another segmenter.
 - `run_fetal4d.sh` GT-ED roll cache defaults to `cinema_acdc`.
+- **2026-12-23 (user decision):** the Fetal CMR 4D self-gating (`fetal4d_gate.py`, LV-area ED anchor) also defaults to CineMA-acdc (`--segmenter task114` = before). The Task114 step was our SAX adaptation, not part of the published method. Code only: every existing Fetal gate and reconstruction still uses Task114 gating, and CineMA's gating accuracy is not measured. `latent/eval_miitt_rt.py` on `exp/phase-query` is switched as well.
 - `aggregate.py` warns on stderr when only a Task114 `_ef/` file exists for an arm.
 - `tools/af_pilot_report.py` and `tools/fetal_failure_modes.py` read through `paths.ef_summary`.
 - `cinema_env.sh`: build under `flock` (parallel jobs), explicit `|| exit 1` per build step (errexit is off left of `||`), weight sha checked once (`.weights_ok`), then `HF_HUB_OFFLINE=1`.

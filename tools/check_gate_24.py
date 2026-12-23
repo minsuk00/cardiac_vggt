@@ -71,7 +71,7 @@ def plant_segs(ds, subj, work_tag, split):
 
 def run(stage, ds, subj, work_tag, split):
     cmd = [sys.executable, GATE, stage, "--split", split, "--sources", ds,
-           "--subjects", subj, "--work-tag", work_tag]
+           "--subjects", subj, "--work-tag", work_tag, "--segmenter", "task114"]   # plant_segs writes seg/
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
                        env={**os.environ, "PYTHONPATH": f"training:{ROOT}"})
     if r.returncode:

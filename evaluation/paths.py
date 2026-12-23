@@ -111,21 +111,26 @@ def filter_by_split(dataset, subject_list, split):
         if m.get("split") != split:
             dropped.append((s, f"built for split '{m.get('split')}'")); continue
         if s in qc_excluded():
-            dropped.append((s, "GT-QC excluded (split v3, docs/147 §15)")); continue
+            dropped.append((s, "excluded by split v3 / v4 (docs/147 §15, docs/149)")); continue
         keep.append(s)
     return keep, dropped
 
 
-QC_EXCLUDE_CSV = EVAL_ROOT.parent / "training" / "splits" / "qc_exclude_cinema_acdc.csv"
+_SPLITS = EVAL_ROOT.parent / "training" / "splits"
+# v3: no reliable GT segmentation (docs/147 §15). v4: the GT cine does not close into a cycle (docs/149).
+QC_EXCLUDE_CSVS = (_SPLITS / "qc_exclude_cinema_acdc.csv", _SPLITS / "qc_exclude_cycle_v4.csv")
 
 
 @functools.lru_cache(maxsize=None)
 def qc_excluded():
-    """Subject ids removed by split v3 (no reliable GT segmentation, docs/147 §15). Bundles built
-    under v2 still exist on disk labelled val/test, so the cohort filter must drop them here."""
+    """Subject ids removed by split v3 and v4. Bundles built under v2 / v3 still exist on disk labelled
+    val/test, so the cohort filter must drop them here -> the live test cohort is v5's 144 (= v4's)."""
     import csv
-    with open(QC_EXCLUDE_CSV) as f:
-        return frozenset(r["id"] for r in csv.DictReader(f))
+    ids = set()
+    for p in QC_EXCLUDE_CSVS:
+        with open(p) as f:
+            ids |= {r["id"] for r in csv.DictReader(f)}
+    return frozenset(ids)
 
 
 def arms(dataset, subject=None):

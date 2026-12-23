@@ -23,9 +23,8 @@
 # step sits in front of a many-hour CPU job. Everything else (VGGT recon, the 3d_fullres GT
 # segmentation) is GPU work that should fill the time WHILE fetal runs, not before it.
 #
-# The gate stays at nnU-Net `-m 2d`. It is not a metric -- it is the baseline's OWN gating,
-# segmenting the INPUT frames to find each slice's ED anchor. The scoring segmenter moved to
-# 3d_fullres; this one must not follow, or we would be changing the method under comparison.
+# The gate segments the INPUT frames to find each slice's ED anchor, with CineMA-acdc from
+# 2026-12-23 (fetal4d_gate.py --segmenter; the gates made before that used nnU-Net Task114 2d).
 #
 # PER-SHARD WORK TAG, which is not optional. fetal4d_gate.py's default work dir is SHARED across
 # every source of a split and holds the live campaign's gating data; `dump` overwrites inputs with

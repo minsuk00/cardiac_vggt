@@ -34,7 +34,9 @@ TD="$OUT/tasks/$($PY -c "from latent.eval_vote_full import task_of; c, k = task_
 [ -f "$TD/ef_nifti.tar" ] && { echo "[sbatch] $TD already scored + packed"; exit 0; }
 $PY -u -m latent.eval_vote_full test --ckpt "$CKPT" --out "$OUT" --task $I
 $PY -u -m latent.eval_vote_full manifest --out "$OUT" --task $I
-bash evaluation/src/engine/run_seg.sh "$TD/ef_in" "$TD/ef_seg"
-$PY -u -m latent.ef_score_gt score --inp "$TD/ef_in" --seg "$TD/ef_seg" --out "$TD/ef" --figs "$TD/ef"
-bash latent/scripts/pack_ef.sh "$TD"           # ~10k NIfTIs -> 1 tar: the owned1 fileset is inode-capped (docs/139 §3)
+# CineMA-acdc, in its own dirs so it never mixes with the older Task114 ef_seg/ and ef/
+export SEG_CFG=cinema_acdc SFX=_cinema_acdc
+bash evaluation/src/engine/run_seg.sh "$TD/ef_in" "$TD/ef_seg$SFX"
+$PY -u -m latent.ef_score_gt score --inp "$TD/ef_in" --seg "$TD/ef_seg$SFX" --out "$TD/ef$SFX" --figs "$TD/ef$SFX"
+bash latent/scripts/pack_ef.sh "$TD"         # ~10k NIfTIs -> 1 tar: the owned1 fileset is inode-capped (docs/139 §3)
 echo "[sbatch] done"
