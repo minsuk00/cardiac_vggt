@@ -497,7 +497,21 @@ Paired mean [95 % CI]:
   `phase_table` in `args.json` still evaluate with the Task114 table.
 - **Scoring from 2026-12-23:** `vote_eval_full.sh` / `phase_static.sh` segment with CineMA-acdc into
   `ef_seg_cinema_acdc/`, `ef_cinema_acdc/`, `cf60_seg_cinema_acdc/`; `merge` and `phase_compare.py` read those by
-  default and report the v5 test (144). Every arm in this doc has only Task114 scores: read them with `merge --ef ef` / `EF_DIR=ef`.
+  default and report the v5 test (144). Except `Pvol_cin_v4` (next item), every arm in this doc has only Task114 scores: read them with `merge --ef ef` / `EF_DIR=ef`.
+- **`Pvol_cin_v4` re-scored with CineMA (2026-12-23, v5 test, 144 subjects × 2 rhythms, N = 60; same bundles and scorer
+  for every row):**
+
+  | arm | \|ΔEF\| | EF slope | EF bias | VTC NMAE | heart PSNR |
+  |---|---|---|---|---|---|
+  | Pvol_cin_v4, matched φ | 3.21 | 0.892 | −1.79 | 4.20 | 30.15 |
+  | Pvol_cin_v4, 24-φ sweep (no GT timing) | 3.23 | 0.893 | −1.89 | – | – |
+  | C2 (latent fusion) | 3.24 | 0.975 | −2.01 | 5.04 | 29.73 |
+  | R | 3.62 | 0.923 | −2.62 | 5.18 | 29.92 |
+  | L | 3.18 | 0.966 | −1.79 | 5.37 | 30.08 |
+
+  Paired \|ΔEF\| of matched φ: vs C2 −0.04 [−0.48, +0.41], vs L +0.03 [−0.33, +0.40], vs R −0.42 [−0.76, −0.07]; sweep vs
+  C2 −0.01 [−0.45, +0.44]. So \|ΔEF\| ties C2 and L, with the lowest EF slope of the four (no CI computed). NMAE favours
+  it partly by construction (§9). Files: `temp/p146/vote_full/Pvol_cin_v4/summary_v5_cinema_acdc.json`.
 
 ## 9. Caveats
 - The matched query uses GT timing (and, for Pvol, the GT volume fraction).
@@ -505,7 +519,7 @@ Paired mean [95 % CI]:
 - Motion PSNR absolute values are not comparable.
 - q60s is out of distribution.
 - Mirrored-EF partners in mid ranks are close in EF, so x60 is also reported for pairs more than 10 pp apart.
-- The segmenter is Task114 only.
+- The segmenter is Task114 only, except the CineMA re-score of `Pvol_cin_v4` in §8g.
 - One training seed per P arm, and two R seeds that disagree on EF bias and slope by about the rule's margin.
 - The counterfactual runs on Pvol only, part 0 of each cohort (Ptime2/Ptime3: one task each).
 - Matched NMAE for Pvol is partly given by its φ, which is the GT volume fraction. Every arm's matched query
