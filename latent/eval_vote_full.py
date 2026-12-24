@@ -231,7 +231,9 @@ def merge(a):
     qc = paths.qc_excluded()        # report split v5's test: the task dirs also hold subjects dropped by v3 / v4
     recs = [r for r in recs if r["subject"] not in qc]
     rows = [r for r in rows if r["subject"] not in qc]
-    n_exp = 2 * N_TEST
+    rhythms = getattr(a, "rhythms", "af60,hrv60").split(",")
+    assert {r["cohort"].rsplit("_", 1)[1] for r in recs} == set(rhythms), f"task dirs hold other rhythms than {rhythms}"
+    n_exp = len(rhythms) * N_TEST
     print(f"test jsons {len(recs)}/{n_exp}, EF rows {len(rows)}/{n_exp} (GT-seg drops are logged by the scorer)")
     assert len(recs) == n_exp and len({(r["cohort"], r["subject"]) for r in recs}) == n_exp, \
         "test jsons != v5 test cohort (missing, or duplicated across task dirs: use a FRESH --out)"
@@ -243,7 +245,7 @@ def merge(a):
     def warm(rr):
         return {arm: float(np.median([r["sec_warm"][arm] for r in rr])) for arm in arms if arm in rr[0]["sec_warm"]}
     out = {"n_test": len(recs), "n_ef": len(rows), "psnr": {}, "ef": {}, "sec_warm_median": warm(recs)}
-    for rh in ("af60", "hrv60", "both"):
+    for rh in (*rhythms, "both") if len(rhythms) > 1 else rhythms:
         rs = [r for r in recs if rh == "both" or r["cohort"].endswith(rh)]
         es = [r for r in rows if rh == "both" or r["cohort"].endswith(rh)]
         if not rs:
@@ -276,6 +278,8 @@ def main():
     ap.add_argument("--max-targets", type=int, default=0, help="SMOKE only: first n targets (0 = all 60)")
     ap.add_argument("--ef", choices=("ef_cinema_acdc", "ef"), default="ef_cinema_acdc",
                     help="sweep / merge: per-task EF dir (ef = Task114, ef_cinema_acdc = CineMA)")
+    ap.add_argument("--rhythms", choices=("af60,hrv60", "af60", "hrv60"), default="af60,hrv60",
+                    help="merge: the rhythms that were run (af60 only = array tasks 0-2,6-8,12-14,18-20,24-26)")
     a = ap.parse_args()
     if a.cmd != "test":
         return {"manifest": manifest, "sweep": sweep, "merge": merge}[a.cmd](a)
