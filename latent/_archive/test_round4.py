@@ -12,7 +12,7 @@ import torch
 from latent import train_splat as TSP
 from latent import train_trunk as TT
 from latent.splat_v0 import GRID
-from latent.test_splat_r3 import inputs
+from latent._archive.test_splat_r3 import inputs
 
 dev = torch.device("cuda:0")
 

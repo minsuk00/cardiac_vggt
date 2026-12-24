@@ -8,7 +8,7 @@ import functools
 import pytest
 import torch
 
-import latent.test_iter_corrector  # noqa: F401  (deterministic algorithms: the splat's scatter-add)
+import latent._archive.test_iter_corrector  # noqa: F401  (deterministic algorithms: the splat's scatter-add)
 import latent.trunk_corrector as TC
 from latent.splat_v0 import GRID
 

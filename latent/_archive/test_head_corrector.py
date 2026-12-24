@@ -7,7 +7,7 @@ import torch
 
 import latent.head_corrector as HC
 import latent.iter_corrector as IC
-import latent.test_iter_corrector as T                       # sets deterministic algorithms
+import latent._archive.test_iter_corrector as T                     # sets deterministic algorithms
 from latent.splat_v0 import GRID
 from vggt.utils.splat import sample_volume
 

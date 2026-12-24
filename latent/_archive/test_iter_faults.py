@@ -6,7 +6,7 @@ import pytest
 import torch
 
 import latent.iter_corrector as IC
-import latent.test_iter_corrector as T
+import latent._archive.test_iter_corrector as T
 
 
 def _loo_no_subtract(frames, z_frame, d, logc, z_scale, D, chunk=32):

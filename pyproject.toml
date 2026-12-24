@@ -24,3 +24,7 @@ include = ["vggt*", "training*", "inference*", "frame_selector*"]
 exclude = ["*._archive*"]
 # Only directories with an __init__.py; the default namespace scan walks into scratch/ (GPFS).
 namespaces = false
+
+# Tests of finished experiments live in latent/_archive; run them by naming the file: pytest latent/_archive/test_x.py
+[tool.pytest.ini_options]
+norecursedirs = [".*", "build", "dist", "_archive"]
