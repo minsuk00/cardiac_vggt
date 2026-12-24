@@ -1,6 +1,7 @@
 # 123 — The `hrv12` arm: hrv24's first 12 frames, all 7 methods
 
 > **TL;DR & takeaway**
+> **⚠️ 2026-12-16: EF numbers here are Task114 on split v2 (n = 180). Current = CineMA-acdc on split v3 (n = 163), all hrv12 arms re-scored: docs/147 §16 (`<src>_hrv12/ef_cinema_acdc/`, `tools/rhythm24_ef_table.py hrv12 --ef ef_cinema_acdc`).**
 > `<src>_hrv12` (180 test subjects) is the physiological-HRV twin of `af12` (docs/119): the first
 > 12 frames per slice of the existing `hrv24` bundles, built by the same tool with no new
 > simulation. A direct 12-frame simulation is identical to the truncation (measured on the old

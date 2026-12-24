@@ -103,12 +103,14 @@ def cine(pred, cfg, sd, out):
 @torch.no_grad()
 def provenance(frames, x, D):
     """Per voxel: the frame contributing the largest share of the vote weight, and that share."""
-    n = frames.shape[0]
-    xs = torch.linspace(-1, 1, GRID, device=dev)
+    n, S = frames.shape[0], x["logc"].shape[-1]                                    # S = the head's splat_res
+    if S != GRID:                                                                    # as run_vote (docs/139)
+        frames = torch.nn.functional.interpolate(frames[:, None].float(), size=(S, S), mode="bilinear", align_corners=True)[:, 0]
+    xs = torch.linspace(-1, 1, S, device=dev)
     yy, xx = torch.meshgrid(xs, xs, indexing="ij")
     K = n // D                                                                       # weights exactly as vote()
-    fov = (frames.view(D, K, GRID, GRID) > 1e-3).any(1, keepdim=True).expand(D, K, GRID, GRID).reshape(n, GRID, GRID)
-    w = torch.softmax(x["logc"].view(D, K, GRID, GRID), 1).view(n, GRID, GRID) * fov.float()
+    fov = (frames.view(D, K, S, S) > 1e-3).any(1, keepdim=True).expand(D, K, S, S).reshape(n, S, S)
+    w = torch.softmax(x["logc"].view(D, K, S, S), 1).view(n, S, S) * fov.float()
     best = torch.zeros(D, GRID, GRID, device=dev); arg = torch.zeros(D, GRID, GRID, dtype=torch.long, device=dev)
     tot = torch.zeros(D, GRID, GRID, device=dev)
     per_frame = torch.zeros(n, device=dev)

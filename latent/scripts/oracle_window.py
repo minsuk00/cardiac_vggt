@@ -7,7 +7,7 @@ import sys
 import numpy as np
 import torch
 
-R = "/home/minsukc/vggt-latent2"
+R = "/home/minsukc/vggt"
 sys.path[:0] = [R]
 os.chdir(R)
 import latent.train_trunk_seq  # noqa: E402,F401

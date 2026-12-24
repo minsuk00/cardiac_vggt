@@ -128,7 +128,7 @@ stack (adjacent-slice correlation **0.857 vs 0.645**).
 
 ## 3. The hub recipe (shared by every wave-1 arm)
 
-`sbatch/exp66_common.sh`; thin arm scripts set `TREE`/`ARM_OVERRIDES` and source it.
+`sbatch/_archive/exp66/exp66_common.sh` (archived verbatim — hardcoded paths); thin arm scripts set `TREE`/`ARM_OVERRIDES` and source it.
 
 ```
 HUB_OVERRIDES   data.augmentation.enable=true data.augmentation.tier=moderate

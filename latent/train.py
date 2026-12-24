@@ -97,6 +97,7 @@ def oracle_episode(sample, resp_cfg, rng, dev, n_frames, k, rand=False, ref_clea
     cand[ref] = f_ref
     heart = sample.get("heart_roi_canonical")
     return {"bundle": bundle, "cand": cand, "oracle1": oracle1, "ref": ref, "gt": gt, "target": target,
+            "s": s,                                                                  # (D, F) oracle score (docs/143 csup)
             "heart": None if heart is None else torch.as_tensor(np.asarray(heart), device=dev).bool()}
 
 

@@ -1,6 +1,7 @@
 # 119 — CiNeVol mask-zero correction, a frames-per-slice probe for both classical baselines, and the new `af12` arm
 
 > **TL;DR & takeaway**
+> **⚠️ 2026-12-16: EF numbers here are Task114 on split v2 (n = 180). Current = CineMA-acdc on split v3 (n = 163), all af12 arms re-scored: docs/147 §16 (`<src>_af12/ef_cinema_acdc/`, `tools/rhythm24_ef_table.py af12 --ef ef_cinema_acdc`).**
 > **(1) Corrected `af24` CiNeVol image metrics** (docs/116 §4b): the first mask-zero fix had an
 > off-by-half-slab bug that (wrongly) suggested the scorer's PSF blur penalizes every mask-limited
 > baseline — that explanation is **retracted**, it was a bug in this session's own script. The true

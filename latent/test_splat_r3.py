@@ -147,6 +147,34 @@ def test_episode_rref_real_data():
         TSP.episode(b, resp, np.random.default_rng(0), dev, 60, 4, "seq", "rand")
 
 
+def test_offload_exact(model, monkeypatch):
+    """No-grad offload of the DPT-input tokens to host RAM (518 at N=60): Delta / c identical to the GPU path,
+    V to the splat's atomic-add noise; offload really happens, and never under grad."""
+    import latent.splat_v0 as SV
+    img, S, trunk, head = model
+    trunk.eval(); head.eval()
+    D, K = 3, 4
+    images, z_idx, is_ref, z_plane, frames = inputs(D, K, img, seed=3)
+    last = perturb(head)
+    g0 = trunk.gate.detach().clone()
+    with torch.no_grad():
+        trunk.gate.fill_(0.05)
+        V0, x0 = run_vote(trunk, head, images, z_idx, is_ref, z_plane, frames, aux=True)
+        monkeypatch.setattr(SV, "OFFLOAD_GB", 0.0)
+        with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+            outs = trunk(images, z_idx, is_ref, z_idx, z_plane, K)
+        assert all(o.device.type == "cpu" for o in outs)
+        V1, x1 = run_vote(trunk, head, images, z_idx, is_ref, z_plane, frames, aux=True)
+    with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+        assert all(o.is_cuda for o in trunk(images, z_idx, is_ref, z_idx, z_plane, K))  # grad on: no offload
+    assert torch.equal(x0["d"], x1["d"]) and torch.equal(x0["logc"], x1["logc"])
+    assert float((x0["d"]).abs().max()) > 0 and float(x0["logc"].std()) > 0           # non-trivial head output
+    assert (V0 - V1).abs().max() < 1e-5
+    with torch.no_grad():
+        trunk.gate.copy_(g0)
+    reset(last)
+
+
 def test_k_cap():
     """R518 --max-frames: off = R's k_hi; on = min(12, 160 // D), never below k_lo; D*K <= 160 for every D."""
     assert all(TSP.k_cap(2, 12, 0, D) == 12 for D in range(1, 30))

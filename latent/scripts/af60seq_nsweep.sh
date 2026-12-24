@@ -2,7 +2,7 @@
 # af60/hrv60 test of the seq 224 trunk at N = 1, 6, 12 (consecutive windows; N=8/60 already in af60seq_final).
 # Outputs: temp/owned1/e2/af60seq_N{1,6,12} (new dirs).
 set -uo pipefail
-cd /home/minsukc/vggt-latent-fusion
+cd /home/minsukc/vggt
 PY=/home/minsukc/micromamba/envs/svr/bin/python
 SP=latent/scripts
 LG=temp/owned1/logs

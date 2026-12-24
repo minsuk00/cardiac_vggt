@@ -4,7 +4,7 @@ import glob, os, sys
 import numpy as np, nibabel as nib
 from scipy.stats import spearmanr
 
-ROOT = "/home/minsukc/vggt-latent-fusion/temp/owned1/vote_full"
+ROOT = "/home/minsukc/vggt/temp/owned1/vote_full"
 task, Ns, nt = sys.argv[1], sys.argv[2].split(","), int(sys.argv[3])
 for N in Ns:
     rows = []

@@ -43,8 +43,8 @@ import paths                                                                    
 F60 = 60
 SOURCES = ("acdc", "cmrx2023", "cmrx2024", "cmrx2025", "mnms")
 COHORTS = [f"{s}_{r}" for s in SOURCES for r in ("af60", "hrv60")]
-N_SUBJ = {"acdc": 21, "cmrx2023": 26, "cmrx2024": 38, "cmrx2025": 46, "mnms": 49}
-N_TEST = 144                                                      # what merge reports with CineMA: split v4 / v5 test
+N_SUBJ = {"acdc": 21, "cmrx2023": 26, "cmrx2024": 32, "cmrx2025": 38, "mnms": 46}   # bundles on disk: split v3 = 163 (v2: 38/46/49 = 180)
+N_TEST = 144                                                      # what merge reports: split v4 / v5 test
 DEF_ROOT = os.path.join(L.ROOT, "temp", "owned1", "eval60_full")
 N_SWEEP = 24                                                      # arm P's deployable phi sweep (docs/145 §5)
 
@@ -193,20 +193,20 @@ def ef_stats(rows, arm):
 def merge(a):
     tds = sorted(glob.glob(os.path.join(a.out, "tasks", "*_p*")))
     recs, rows = [], []
+    miss = [td for td in tds if not os.path.exists(f"{td}/{a.ef}/rows.json")]
+    assert not miss, f"{len(miss)} task dirs have no {a.ef}/rows.json (unscored): {miss[:3]}"
     for td in tds:
         recs += [json.load(open(p)) for p in sorted(glob.glob(f"{td}/test/*.json"))]
         rp = f"{td}/{a.ef}/rows.json"
-        assert os.path.exists(rp), f"{rp} missing (not scored yet; --ef ef = the older Task114 scores)"
         cohort = os.path.basename(td).rsplit("_p", 1)[0]
         rows += [dict(r, cohort=cohort, source=cohort.split("_")[0]) for r in json.load(open(rp))]
-    n_exp = 2 * sum(N_SUBJ.values())
-    if a.ef != "ef":                                  # CineMA scores: split v5's test (= v4's); ef = the v2-era 180
-        qc = paths.qc_excluded()
-        recs = [r for r in recs if r["subject"] not in qc]
-        rows = [r for r in rows if r["subject"] not in qc]
-        n_exp = 2 * N_TEST
+    qc = paths.qc_excluded()        # report split v5's test: the task dirs also hold subjects dropped by v3 / v4
+    recs = [r for r in recs if r["subject"] not in qc]
+    rows = [r for r in rows if r["subject"] not in qc]
+    n_exp = 2 * N_TEST
     print(f"test jsons {len(recs)}/{n_exp}, EF rows {len(rows)}/{n_exp} (GT-seg drops are logged by the scorer)")
-    assert len(recs) == n_exp and len({(r["cohort"], r["subject"]) for r in recs}) == n_exp, "test jsons missing or duplicated"
+    assert len(recs) == n_exp and len({(r["cohort"], r["subject"]) for r in recs}) == n_exp, \
+        "test jsons != v5 test cohort (missing, or duplicated across task dirs: use a FRESH --out)"
     arms = sorted(recs[0]["mean"], key=lambda s: (s != "frame", int(s[1:]) if s[0] == "m" and s[1:].isdigit() else 0))
 
     def avg(rr):
@@ -225,8 +225,9 @@ def merge(a):
         out["ef"][rh] = {"all": {arm: ef_stats(es, arm) for arm in arms} if es else {},
                          "per_source": {s: {arm: ef_stats([r for r in es if r["source"] == s], arm) for arm in arms}
                                         for s in SOURCES if any(r["source"] == s for r in es)}}
-    name = "summary.json" if a.ef == "ef" else f"summary_v5{a.ef[2:]}.json"
-    json.dump(out, open(os.path.join(a.out, name), "w"), indent=1)
+    sfx = "" if a.ef == "ef" else a.ef[2:]        # ef_cinema_acdc -> summary_v5_cinema_acdc.json (docs/147 §16)
+    # summary.json = the v2-era n=180 merge, summary_v3*.json = split v3's n=163
+    json.dump(out, open(os.path.join(a.out, f"summary_v5{sfx}.json"), "w"), indent=1)
     for rh in out["psnr"]:
         print(f"\n== {rh}: n_test {out['psnr'][rh]['n']}")
         print(f"{'arm':7}{'PSNR':>7}{'hole':>7}{'|dEF|':>7}{'slope':>7}{'bias':>7}{'NMAE':>7}{'DiceED':>8}{'n_ef':>6}")
@@ -246,7 +247,7 @@ def main():
     ap.add_argument("--ns", default="1,6,12,24,60")
     ap.add_argument("--max-targets", type=int, default=0, help="SMOKE only: first n targets (0 = all 60)")
     ap.add_argument("--ef", choices=("ef_cinema_acdc", "ef"), default="ef_cinema_acdc",
-                    help="merge: which scores to read; ef = Task114, arms scored before 2026-12-23")
+                    help="merge: per-task EF dir (ef = Task114, ef_cinema_acdc = CineMA)")
     a = ap.parse_args()
     if a.cmd != "test":
         return manifest(a) if a.cmd == "manifest" else merge(a)

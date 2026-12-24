@@ -34,14 +34,14 @@ seed_value: 42
 num_workers: 4
 
 # ── Cohort ────────────────────────────────────────────────────────────────────────────────
-# Curated pooled cohort: 898 subjects across CMRxRecon2023/2024/2025 + ACDC + M&Ms-1, split
-# 628/90/180 train/val/test (see training/splits/README.md). data_root is the shared parent,
+# Curated pooled cohort: 737 subjects across CMRxRecon2023/2024/2025 + ACDC + M&Ms-1, split
+# 518/75/144 train/val/test (see training/splits/README.md). data_root is the shared parent,
 # and split-file lines are relative paths under it
 # (e.g. `CMRxRecon2024/Cine_combined/CMRx24_Train_P001`).
 # Repo-relative like every other path here (runs launch from the repo root); point the
 # `scratch` symlink at your storage instead of editing this.
 data_root: "./scratch/data"
-split_file: "training/splits/pooled_curated_v2.txt"
+split_file: "training/splits/pooled_curated_v5.txt"   # v4 (docs/149) minus 32 train subjects with a wrong GT seg
 dataset_name: "curated898"
 # NATIVE SAX z-slicing (not anatomical axial). Only decorates `seq_name`.
 mri_mode: "axial"
@@ -59,9 +59,9 @@ one_frame_per_slice: true
 # Train steps per epoch; each epoch visits each subject exactly once in a seeded permutation.
 # Keep it equal to the train-split size: LOWER truncates the pass (a seed-dependent subset
 # each epoch); HIGHER is harmless but pointless — the epoch ends at the split size.
-limit_train_batches: 628
+limit_train_batches: 518
 # Val steps per epoch. IGNORED under ef_val_sweep (the default): the trainer then runs exactly
-# len(val_targets) = 90 val subjects x {ED, ES} = 180 entries. Only applies with
+# len(val_targets) = val subjects x {ED, ES} (v5: 75 x 2 = 150) entries. Only applies with
 # ef_val_sweep=false.
 limit_val_batches: 180
 max_epochs: 300
@@ -75,7 +75,10 @@ t_target_fixed: null
 ef_val_sweep: true
 # ED/ES table for the sweep. Must be set explicitly: MRIDataset's fallback
 # `${data_root}/../../whs/cardiac_phase.csv` is wrong for the shared-parent data_root.
-cardiac_phase_csv: "./scratch/data/whs/cardiac_phase.csv"
+# CineMA-acdc reference (docs/147 §14, §16): ED/ES + GT EF of every val subject from CineMA on the
+# GT cine; the 6 split-v3 exclusions are seg_flag=qc_fail. The Task114 table (cardiac_phase.csv) is
+# kept for runs before 2026-12-15.
+cardiac_phase_csv: "./scratch/data/whs/cardiac_phase_cinema_acdc.csv"
 # Phase-0 nonzero-FOV percentiles used to normalize every phase to [0, 1]. Changing these
 # changes model inputs, targets, metrics, cache contents, and checkpoint comparability.
 intensity_percentiles: [0.5, 99.9]
@@ -89,7 +92,7 @@ logging:
   log_visuals: True
   log_level_primary: DEBUG
   log_visual_frequency:
-    train: 628  # steps into the epoch, so once per epoch (its first step), on visual-panel epochs
+    train: 518  # steps into the epoch, so once per epoch (its first step), on visual-panel epochs
     # (no `val` key: val visuals log at fixed subject indices, not by step — monitor.py)
   # W&B media cadence (was ~9 GB/run at 3/5). Both also fire on epoch 0 and the final epoch.
   # Nine source/vendor cardiac-cycle GIFs (12 forwards each, 5–7 MB each).
@@ -102,10 +105,10 @@ logging:
   # EF-metric cadence in val epochs. With CorSeg the EF block is cheap relative to the val loop;
   # raise it if using the slower nnunet backend.
   ef_eval_every_n_val_epochs: 1
-  # Segmenter for the EF metric: "corseg" (default, docs/57) runs IN `svr`, is faster and more
-  # accurate for EF. Valid here ONLY because we feed the full canonical cube; CorSeg collapses
-  # on ROI-cropped input. "nnunet" = the Task114 operator that made the GT labels.
-  ef_seg_backend: "corseg"
+  # Segmenter for the EF metric: "cinema" (default from 2026-12-15, docs/147 §16) = CineMA-acdc,
+  # the operator that made the `cardiac_phase_csv` reference, via the /tmp cinema env (subprocess).
+  # "corseg" (docs/57) runs IN `svr` on the full canonical cube; "nnunet" = Task114.
+  ef_seg_backend: "cinema"
   # Dump per-subject predicted + GT volumes to ${log_dir}/val_volumes/ each val epoch.
   # Overwrites in place (constant ~360 MB disk). Identity affine (canonical voxel space).
   save_val_volumes: true

@@ -12,11 +12,14 @@ import argparse
 import glob
 import json
 import os
+import sys
 
 import numpy as np
 from scipy.stats import linregress, wilcoxon
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "evaluation"))
+import paths  # noqa: E402
 REF = "fetal_cmr_4d"
 
 
@@ -24,18 +27,18 @@ def short(m):
     return m.replace("vggt_final518_", "").replace("_ep300", "").replace("fetal_cmr_4d", "fetal")
 
 
-def load(arm):
+def load(arm, ef="ef"):
     D = {}
-    # evaluation/metric_results/test/<src>_<arm>/ef/<method>.json (rhythm24_seg.sh since 2026-09-23;
-    # older runs wrote temp/rhythm24_ef/<arm>/<method>__<cohort>.json).
-    for f in sorted(glob.glob(os.path.join(ROOT, "evaluation", "metric_results", "test", f"*_{arm}", "ef", "*.json"))):
+    # evaluation/metric_results/test/<src>_<arm>/<ef>/<method>.json (rhythm24_seg.sh since 2026-09-23;
+    # older runs wrote temp/rhythm24_ef/<arm>/<method>__<cohort>.json). ef = Task114, ef_cinema_acdc = CineMA.
+    for f in sorted(glob.glob(os.path.join(ROOT, "evaluation", "metric_results", "test", f"*_{arm}", ef, "*.json"))):
         m = os.path.basename(f)[:-5]
         for s in json.load(open(f))["per_subject"]:
             # Keep a subject whose EF is undefined (ef_dice: the LV vanished in >= 1 frame, so ESV
             # and EF are None). Its EDV and Dice ARE defined and are part of the method's record --
             # dropping it here would quietly remove the method's worst cases from every column.
-            if s.get("ef_gt") is None or s.get("edv_breath") is None:
-                continue
+            if s.get("ef_gt") is None or s.get("edv_breath") is None or s["subject"] in paths.qc_excluded():
+                continue                                           # score jsons made before v4 hold v3's 163
             D.setdefault(m, {})[(s["cohort"], s["subject"])] = s
     return D
 
@@ -76,6 +79,8 @@ def image_metrics(arm):
     """method -> mean unit-peak PSNR / SSIM / NCC over every scored subject of the arm's 5 cohorts."""
     out = {}
     for f in glob.glob(os.path.join(ROOT, "scratch", "eval", f"*_{arm}", "out", "*", "*", "metrics.json")):
+        if f.split("/")[-3] in paths.qc_excluded():                  # <cohort>/out/<subject>/<method>/metrics.json
+            continue
         j = json.load(open(f))
         if "breath_psnr_unit_peak_mean" in j:
             out.setdefault(f.split("/")[-2], []).append(
@@ -88,8 +93,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("arm")
     ap.add_argument("--json", default=None)
+    ap.add_argument("--ef", default="ef_cinema_acdc", help="ef_cinema_acdc (docs/147 §16) | ef (Task114, older)")
     a = ap.parse_args()
-    D = load(a.arm)
+    D = load(a.arm, a.ef)
     n_all = max(len(v) for v in D.values())
     # A method another campaign is still scoring into this folder is listed but flagged: its row
     # covers fewer subjects and is not comparable.
@@ -100,7 +106,8 @@ def main():
     # segmenter FOUND an LV; a frame with no LV anywhere in the volume is skipped. An empty mask is a
     # segmenter miss, not a zero-volume ventricle -- counting it makes ESV = 0 and EF = 100 %, which is
     # why ef_dice leaves EF undefined there. Same rule for every method; every subject is kept.
-    filled = fill_undefined_ef(D, a.arm)
+    # The saved lv_vanish masks are Task114: never fill a CineMA table from them (mixed segmenters).
+    filled = fill_undefined_ef(D, a.arm) if a.ef == "ef" else []
     for m, subj, ef, edv_saved, edv_json, skipped in filled:
         print(f"EF filled from saved masks: {short(m):9} {subj:22} EF={ef:5.1f}  frames skipped={skipped}  "
               f"EDV check: saved-mask {edv_saved:.1f} mL vs campaign {edv_json:.1f} mL")

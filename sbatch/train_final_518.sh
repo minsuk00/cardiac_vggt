@@ -57,9 +57,9 @@ esac
 # (CONFIG is pinned in REQUEUE_STATE too); an override here would shadow the arm's config.
 RECIPE_OVERRIDES="max_epochs=300 \
 img_size=518 \
-split_file=training/splits/pooled_curated_v2.txt \
+split_file=training/splits/pooled_curated_v5.txt \
 dataset_name=curated898 \
-limit_train_batches=628 \
+limit_train_batches=518 \
 model.gradient_checkpointing=true \
 loss.volume.splat_res=518 \
 optim.optimizer.lr=${PEAK_LR} \
@@ -113,6 +113,11 @@ eval "$("$MAMBA_EXE" shell hook --shell bash --root-prefix "$MAMBA_ROOT_PREFIX")
 micromamba activate svr
 
 cd "$REPO"
+
+# Build/verify the node-local CineMA env now (EF val segmenter, docs/147 §16) instead of inside the
+# first EF epoch. A failure here only disables the EF metric (it is try/except-wrapped), not training.
+# Subshell: its HF_HOME must not leak into training (DINOv3 configs read the HF cache).
+( source evaluation/src/engine/cinema_env.sh ) || echo "[sbatch] WARNING: cinema env setup failed; EF val will retry"
 
 sleep $((SLURM_PROCID * 2))  # stagger startup
 

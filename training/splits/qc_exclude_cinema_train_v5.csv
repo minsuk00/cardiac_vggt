@@ -1,0 +1,33 @@
+id,kind,cells,note
+CMRx23_Train_P044,unrepairable,,LV label on RV t0-t11 z5-z9 + top-left stray; LV 480 ml
+CMRx23_Val_P044,unrepairable,,large phase-varying stray z0-z5 + LV on RV t1 t9-t10 z6-z8
+CMRx23_Val_P059,unrepairable,,top stray + LV into RV/atrium z7-z9 t1 t3 t9 t10
+CMRx25_R1test_Center006_UIH_30T_umr790_P007,unrepairable,,LV/RV swap t2-t9 z1-z10
+CMRx25_R2test_Center006_Siemens_30T_Prisma_P012,unrepairable,,LV/RV swap t0-t2 t8-t11
+CMRx25_R2test_Center006_UIH_30T_umr790_P004,unrepairable,,LV/RV swap t9-t11 z2-z7
+CMRx25_train_Center007_Siemens_15T_Sola_P007,unrepairable,,top stray z2-z9 + apical z3 dropout; zig-zag curve
+CMRx25_R2test_Center001_Siemens_30T_Vida_P013,unrepairable,,top stray band all planes; LV 589 ml EF 10 flat curve
+CMRx25_train_Center006_Siemens_30T_Prisma_P028,unrepairable,,EF 11; LV max mid-cycle t4 min t11 in both segmenters; phi meaningless
+CMRx24_Train_P177,err,t7-10:z4-9,LV label on RV outflow t7-t10
+CMRx23_Train_P021,err,t9-11:z5-8,LV label inside RV t9-t11
+CMRx24_Val_P023,err,t9-11:z4-8,LV label inside RV t9-t11
+CMRx24_Train_P111,err,t1:z7-8,t1 only: LV spills into atrium z7-z8
+CMRx25_R1val_Center005_Siemens_30T_Vida_P012,err,t2:z8-10,t2 only: LV spills into atrium z8-z10
+CMRx24_Train_P036,err,0t0:z8;t0:z6-7;t9-11:z6-7,LV on blank z8 at t0 + LV in RV z6-z7 t0 t9-t11 + top-right stray
+CMRx23_Train_P102,err,t8-11:z8-9,whole basal z8-z9 labeled LV t8-t11 (atrium)
+CMRx24_Test_P032,err,t9:z3-9;t10-11:z7-8,LV painted inside RV t9 z3-z9 (+small t10-11)
+CMRx24_Train_P103,err,t8:z6-8;t10:z7-8;t2:z9,LV painted inside RV t8 z6-z8 and t10 z7-z8; basal z9 t2
+CMRx23_Train_P003,err,0t0-11:z9,basal z9 LV flickers t0/t8/t11 on a noisy plane
+CMRx24_Train_P115,err,t2:z9,single-phase basal LV t2 z9
+MNMs_B9E0Q1,err,0t0-11:z10,LV painted t4-t7 on off-axis z10 plane
+ACDC_patient064,err,t2:z9,LV missing at t2 on z9 (contrast-artifact phase) while t1/t3 labelled
+CMRx23_Train_P064,stray,,large phase-varying top stray z0-z4
+CMRx24_Train_P029,stray,,large top-right stray all phases
+CMRx24_Val_P020,stray,,large top stray at t3-t6 and t9-t11
+CMRx24_Test_P008,stray,,top-right stray z2-z6
+CMRx24_Train_P005,stray,,bottom-left stray z1-z4 t2-t7
+CMRx24_Val_P027,stray,,left-edge stray z1-z4
+CMRx23_Val_P037,basal,,z8 labeled only t9-t11; z7 small t4-t8
+CMRx24_Train_P052,basal,,z8 absent t5-t7; MYO-only edge strays
+CMRx24_Train_P180,basal,,basal z7-z8 at t1 (RV-only stray above heart)
+CMRx24_Train_P006,basal,,basal z9 LV t0-t4 then absent; ED t2

@@ -7,7 +7,7 @@ import numpy as np, nibabel as nib
 from scipy.stats import spearmanr, rankdata
 from scipy.ndimage import sobel
 
-R = "/home/minsukc/vggt-latent-fusion/temp/owned1"
+R = "/home/minsukc/vggt/temp/owned1"
 BUN = f"{R}/eval60_full"
 F = 60
 NPREV = {60: 24, 12: 6, 24: 12}

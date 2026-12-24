@@ -8,7 +8,7 @@ import glob, json, os, sys
 import numpy as np, nibabel as nib
 from scipy.ndimage import gaussian_filter
 
-ROOT = "/home/minsukc/vggt-latent-fusion"
+ROOT = "/home/minsukc/vggt"
 EFD = f"{ROOT}/temp/owned1/e2/af60seq_final/ef_in"
 SIG = 2.0
 SS = [0.02, 0.05, 0.1]

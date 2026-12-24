@@ -44,8 +44,7 @@ echo "$DUMP_ID" > "$SEG/ef_dump_id"
 # ef_dice.py score refuses a seg_dir whose stamp disagrees with its own SEG_CFG -- that guard is
 # what makes "3D predictions silently scored against 2D GT segs" impossible rather than unlikely,
 # because the GT cache key never included the segmenter.
-# NOT fetal4d_gate.py's nnUNet_predict, which stays 2d: that call is the BASELINE'S OWN gating
-# front end, not a metric, and changing it would change the method we are comparing against.
+# fetal4d_gate.py (the Fetal baseline's gating front end) has its own --segmenter, same default.
 # Default = CineMA-acdc (docs/147 §10, from 2026-12-11); SEG_CFG=2d|3d_fullres = legacy Task114.
 SEG_CFG=${SEG_CFG:-cinema_acdc}
 if [ -f "$SEG/nnunet_config" ] && [ "$(cat "$SEG/nnunet_config")" != "$SEG_CFG" ]; then
