@@ -513,6 +513,25 @@ Paired mean [95 % CI]:
   C2 −0.01 [−0.45, +0.44]. So \|ΔEF\| ties C2 and L, with the lowest EF slope of the four (no CI computed). NMAE favours
   it partly by construction (§9). Files: `temp/p146/vote_full/Pvol_cin_v4/summary_v5_cinema_acdc.json`.
 
+### 8h. Splat gradient fix, used from Pvol_cin_v5 on (2026-12-24)
+- **Problem:** `vote()` divides by the summed weight + 1e-20, so a pixel bordering an empty voxel can get a huge
+  gradient (norms up to about 1e17). Clipping to norm 1 then removes the real signal of that step (3–5 % of steps,
+  early and late).
+- **Fix:** voxels with summed weight below `W_GRAD = 1e-3` pass no gradient (`latent/splat_v0.py`). Output values are
+  unchanged. **Every arm before `Pvol_cin_v5` was trained without it.**
+- **A/B (MEASURED):** Pvol_cin_v5 settings, 2,000 steps, seed 0, all 75 v5 val subjects, heart PSNR, paired:
+
+  | | off | on | on − off [95 % CI] |
+  |---|---|---|---|
+  | N = 60 | 25.07 | 25.10 | +0.03 [−0.05, +0.09] |
+  | N = 12 | 21.84 | 22.08 | +0.23 [+0.18, +0.30] |
+  | heart holes, N = 12 | 1.55 % | 0.84 % | |
+  | steps with gradient norm > 1e3 | 57 | 0 | |
+  | max gradient norm | 1.3e16 | 429 | |
+
+- **Limits:** about 7 % of a full training, one seed, EF not measured. It shows no harm, not a proven gain.
+- Files: `temp/p146/gradfix_ab/{off,on}/`. Test: `latent/test_splat_grad.py`.
+
 ## 9. Caveats
 - The matched query uses GT timing (and, for Pvol, the GT volume fraction).
 - The sweep has a +0.4 pp offset.

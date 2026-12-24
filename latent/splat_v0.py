@@ -27,6 +27,7 @@ from vggt.utils.splat import splat_to_volume
 
 GRID = 256          # native in-plane grid of the splat / GT
 C_MAX = 15.0        # soft bound on the confidence logit c
+W_GRAD = 1e-3       # vote(): voxels with less summed weight than this pass no gradient (0 = off, every arm before Pvol_cin_v5)
 OFFLOAD_GB = 16.0   # no-grad: DPT-input tokens above this go to host RAM (exact copy; 518 at N=60, docs/139 §2)
 _activate_head = _dpt_mod.activate_head
 
@@ -197,6 +198,7 @@ def vote(frames, z_frame, d, logc, z_scale, D, chunk=None):
             _, C0 = splat_to_volume(pos, inten, (D, GRID, GRID), z_scale, weight=fov[s:e].reshape(1, -1))
             cov = cov + C0
     V = acc / (wsum + 1e-20)
+    V = torch.where(wsum < W_GRAD, V.detach(), V)        # same values; no gradient through a (nearly) empty voxel
     return V[0], wsum[0], (cov[0] if torch.is_tensor(cov) else None)
 
 
