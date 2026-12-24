@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-REF = "/home/minsukc/vggt-writer/temp/writer/oracle_probe_v2"
+REF = "/gpfs/accounts/jjparkcv_root/jjparkcv98/minsukc/archive_worktrees_20261224/vggt-writer/temp/writer/oracle_probe_v2"
 ARMS = ["N1_phrest", "NM_top4", "M_phrest", "Mm_top4"]
 
 

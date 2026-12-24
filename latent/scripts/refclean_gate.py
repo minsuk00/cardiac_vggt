@@ -18,7 +18,7 @@ import sys
 
 import numpy as np
 
-ROOT = "/home/minsukc/vggt-iter2"
+ROOT = "/home/minsukc/vggt"
 sys.path.insert(0, ROOT)
 from evaluation.src.engine.build_af_bundle import DT, T_BREATH, breathing_model  # noqa: E402
 from training.data.respiratory import lujan_displacement  # noqa: E402

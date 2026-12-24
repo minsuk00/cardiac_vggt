@@ -47,7 +47,7 @@ assert h(p) == h(ref), "acdc weights differ from the persisted copy"
 print("acdc weights sha256 OK")
 EOF
 
-[ -f $S/inputs_${SET}gt_manifest.csv ] || micromamba run -n svr python /home/minsukc/vggt-phase/latent/scripts/build_traingt_manifest.py $SET
+[ -f $S/inputs_${SET}gt_manifest.csv ] || micromamba run -n svr python $CIN/latent/scripts/build_traingt_manifest.py $SET
 $PY $CIN/tools/segmenter_audit/run_cinema.py --ckpt acdc --set ${SET}gt
 n=$(find $S/seg_cinema_acdc_s0_${SET}gt -name '*.nii.gz' ! -name '.*' | wc -l)
 echo "CineMA $SET segs: $n / $NEXP"; [ "$n" -eq "$NEXP" ]
