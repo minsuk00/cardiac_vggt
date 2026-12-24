@@ -22,6 +22,7 @@ import nibabel as nib                                                           
 import numpy as np                                                                # noqa: E402
 
 COHORT = "miitt"
+SFX = os.environ.get("SFX", "_cinema_acdc")          # SFX= for a Task114 run (ef_seg/, rows.json)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ORDER = ["gated", "frame", "R", "R336", "R518"]
 COL = {"gated": "k", "frame": "0.6", "R": "tab:blue", "R336": "tab:orange", "R518": "tab:green"}
@@ -31,7 +32,7 @@ def load(out, sidx, arm, t):
     """-> image (D, H, W), LV mask (D, H, W) (nnU-Net label 1)."""
     stem = f"{COHORT}__s{sidx:03d}__{arm}__t{t:02d}"
     im = np.asarray(nib.load(f"{out}/ef_in/{stem}_0000.nii.gz").dataobj, np.float32).transpose(2, 1, 0)
-    sg = np.asarray(nib.load(f"{out}/ef_seg/{stem}.nii.gz").dataobj).transpose(2, 1, 0)
+    sg = np.asarray(nib.load(f"{out}/ef_seg{SFX}/{stem}.nii.gz").dataobj).transpose(2, 1, 0)
     return im, sg == 1
 
 
@@ -56,7 +57,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--figs", default=os.path.join(ROOT, "figs", "142"))
     a = ap.parse_args()
-    rows = json.load(open(os.path.join(a.out, "rows.json")))
+    rows = json.load(open(os.path.join(a.out, f"rows{SFX}.json")))
     man = {m["subject"]: m for m in json.load(open(os.path.join(a.out, "ef_in", "ef_manifest.json")))["subjects"]}
     rough, refpl = {}, {}
     fig_v, axv = plt.subplots(len(rows), 1, figsize=(11, 3.2 * len(rows)))

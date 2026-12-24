@@ -27,7 +27,7 @@ def main():
     ap.add_argument("--task", type=int, default=0); ap.add_argument("--nparts", type=int, default=3)
     ap.add_argument("--max-targets", type=int, default=0, help="SMOKE only: first n targets (0 = all 60)")
     a = ap.parse_args()
-    a.ns = "60"
+    a.ns, a.ef = "60", "ef_cinema_acdc"
     if a.cmd != "test":
         return EVF.manifest(a) if a.cmd == "manifest" else EVF.merge(a)
     dev = torch.device("cuda:0")

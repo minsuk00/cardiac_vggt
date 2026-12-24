@@ -40,8 +40,8 @@ def apply(name, trunk, head):
     if name == "noref":
         orig = TSP.inputs
 
-        def no_ref(b, ep, dev):
-            images, z_idx, is_ref, z_plane, frames = orig(b, ep, dev)
+        def no_ref(b, ep, dev, phase="off"):
+            images, z_idx, is_ref, z_plane, frames = orig(b, ep, dev, phase)
             return images, z_idx, torch.zeros_like(is_ref), z_plane, frames
         TSP.inputs = no_ref
         return lambda: setattr(TSP, "inputs", orig)
@@ -74,7 +74,7 @@ def main():
     vds = L.make_ds(cfg, "val")
     vsub = L.Subjects(vds, len(vds.subjects), seeded=True)
     items = [(i, vsub[i]) for i in stratified_indices(vds, a.n_per_source)]
-    ev = SimpleNamespace(n_frames=60, eval_n=12, gtae=False)
+    ev = SimpleNamespace(n_frames=60, eval_n=12, gtae=False, ref_clean=False, phase="off")
     for name in (a.only.split(",") if a.only else variants()):
         p = os.path.join(a.out, f"{name}.json")
         if os.path.exists(p):

@@ -34,6 +34,7 @@ def load(d, rhythm):
             c, _ = E.curve(f"{td}/ef_seg", cohort, t["sidx"], "q60", Q)
             if c is not None and c.max() > c.min():
                 out.append((t["subject"], (c - c.min()) / (c.max() - c.min())))
+    assert out, f"{d}: no loose Task114 ef_seg/ (CineMA-only or packed arm)"
     return out
 
 

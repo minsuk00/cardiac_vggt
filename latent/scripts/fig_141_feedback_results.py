@@ -18,7 +18,7 @@ INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e6e5e0"
 
 
 def val(d):
-    return {r["vi"]: r["m60"]["psnr"] for r in (json.load(open(p)) for p in glob.glob(f"{d}/val/*.json"))}
+    return {r["id"]: r["m60"]["psnr"] for r in (json.load(open(p)) for p in glob.glob(f"{d}/val/*.json"))}
 
 
 def test(d):

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Goal Step 5 test confirmation: one iterative-corrector arm on all 360 af60/hrv60 test bundles
 # (latent/eval_iter_full.py = latent/vote_eval_full.sh's protocol, N=60 only). Array task i = (cohort i // 3, part i % 3).
-# Seg masks stay in <task>/ef_seg (GPFS). Resumable. Merge after all tasks:
+# Seg masks stay in <task>/ef_seg_cinema_acdc (GPFS). Resumable. Merge after all tasks:
 #   python -m latent.eval_iter_full merge --out $OUT
 # Submit from the worktree root:
 #   unset ${!SLURM_@}; RUN=temp/owned1/iter/full_iter PASSES=5 OUT=temp/owned1/iter_full/iter_p5 \
@@ -32,6 +32,7 @@ echo "[sbatch] $(hostname) RUN=$RUN PASSES=$PASSES OUT=$OUT task=$I"
 $PY -u -m latent.eval_iter_full test --run "$RUN" --passes "$PASSES" --out "$OUT" --task $I
 $PY -u -m latent.eval_iter_full manifest --out "$OUT" --task $I
 TD="$OUT/tasks/$($PY -c "from latent.eval_vote_full import task_of; c, k = task_of($I, 3); print(f'{c}_p{k}')")"
-bash evaluation/src/engine/run_seg.sh "$TD/ef_in" "$TD/ef_seg"
-$PY -u -m latent.ef_score_gt score --inp "$TD/ef_in" --seg "$TD/ef_seg" --out "$TD/ef" --figs "$TD/ef"
+export SEG_CFG=cinema_acdc SFX=_cinema_acdc CINEMA_ROI_ROOTS=temp/owned1/eval60_full          # as latent/vote_eval_full.sh
+bash evaluation/src/engine/run_seg.sh "$TD/ef_in" "$TD/ef_seg$SFX"
+$PY -u -m latent.ef_score_gt score --inp "$TD/ef_in" --seg "$TD/ef_seg$SFX" --out "$TD/ef$SFX" --figs "$TD/ef$SFX"
 echo "[sbatch] done"

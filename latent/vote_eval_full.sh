@@ -38,5 +38,6 @@ $PY -u -m latent.eval_vote_full manifest --out "$OUT" --task $I ${ROOT:+--root "
 export SEG_CFG=cinema_acdc SFX=_cinema_acdc CINEMA_ROI_ROOTS="${ROOT:-temp/owned1/eval60_full}"
 bash evaluation/src/engine/run_seg.sh "$TD/ef_in" "$TD/ef_seg$SFX"
 $PY -u -m latent.ef_score_gt score --inp "$TD/ef_in" --seg "$TD/ef_seg$SFX" --out "$TD/ef$SFX" --figs "$TD/ef$SFX"
+$PY -u -m latent.eval_vote_full sweep --out "$OUT" --task $I        # arm P's q60 LV curves, before the segs are packed
 bash latent/scripts/pack_ef.sh "$TD"         # ~10k NIfTIs -> 1 tar: the owned1 fileset is inode-capped (docs/139 §3)
 echo "[sbatch] done"

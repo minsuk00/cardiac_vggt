@@ -107,6 +107,9 @@ def test_probe_variants_undo(model):
             undo()
             d0, c0 = run(trunk, head)
             torch.testing.assert_close(c, c0 / float(name[3:]))
+        elif name == "noref":                                        # called as train_splat.forward does (4 args)
+            assert TSP.inputs.__code__.co_argcount == i0.__code__.co_argcount
+            undo()
         else:
             undo()
         assert torch.equal(trunk.gate.data, g0) and TSP.inputs is i0 and head.forward == f0

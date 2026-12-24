@@ -24,7 +24,7 @@ a = ap.parse_args()
 
 
 def val(arm):
-    return {json.load(open(p))["vi"]: json.load(open(p))["m60"] for p in sorted(glob.glob(f"{a.ev}/{arm}/val/*.json"))}
+    return {json.load(open(p))["id"]: json.load(open(p))["m60"] for p in sorted(glob.glob(f"{a.ev}/{arm}/val/*.json"))}
 
 
 def ef(arm):

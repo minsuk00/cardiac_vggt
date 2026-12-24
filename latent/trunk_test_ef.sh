@@ -19,7 +19,7 @@ run_one() {
   done
   wait
   n=$(ls "$OUT"/test/*/*.json 2>/dev/null | wc -l)
-  [ "$n" -eq 40 ] || { echo "[trunk_test_ef] $1 only $n/40 bundles"; return 1; }
+  [ "$n" -eq 36 ] || { echo "[trunk_test_ef] $1 only $n/36 bundles"; return 1; }
   [ -f "$OUT/psnr_summary.json" ] || $PY -u -m latent.eval_iter finalize --out "$OUT" || return 1
   bash evaluation/src/engine/run_seg.sh "$OUT/ef_in" "$OUT/ef_seg" || return 1
   for RH in af60 hrv60; do

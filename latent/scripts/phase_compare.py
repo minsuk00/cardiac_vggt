@@ -137,6 +137,8 @@ def boot(d, n=10000):
 def sweep_curve(td, cohort, sidx, n, arm="q60", seg="ef_seg" + SEG):
     sys.path.insert(0, os.path.join(L.ROOT, "evaluation", "src", "score"))
     import ef_dice as E
+    if not os.path.exists(E.seg_path(os.path.join(td, seg), cohort, sidx, arm, 0)):
+        raise FileNotFoundError(f"{td}/{seg}: no {arm} segs of s{sidx:03d} (packed? tar xf {td}/ef_nifti.tar -C {td})")
     cur, vox = E.curve(os.path.join(td, seg), cohort, sidx, arm, n)
     return None if cur is None else cur * vox / 1000
 
@@ -193,7 +195,12 @@ def load_arm(name, d, cache):
                                 lverr_t=np.abs(lv - g) / max(g.max() - g.min(), 1e-6) * 100)
                 rec[arm]["mpsnr"] = float(rec[arm]["mpsnr_t"].mean())
             if t.get("n_sweep"):
-                rec["q60"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], t["n_sweep"]))
+                sw = f"{td}/{EF_DIR}/sweep.json"        # eval_vote_full sweep; absent for arms whose segs are unpacked
+                if os.path.exists(sw):
+                    c = json.load(open(sw))[s]
+                    rec["q60"] = sweep_rec(None if c is None else np.asarray(c))
+                else:
+                    rec["q60"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], t["n_sweep"]))
                 if os.path.isdir(os.path.join(td, "cf60_seg" + SEG)):      # counterfactual (eval_phase_static)
                     rec["q60s"] = sweep_rec(sweep_curve(td, cohort, t["sidx"], t["n_sweep"], "q60s", "cf60_seg" + SEG))
                     pa = json.load(open(os.path.join(td, "cf60_partners.json"))).get(s)

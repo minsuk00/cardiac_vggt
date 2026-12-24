@@ -38,7 +38,8 @@ def boot(d, n=10000):
 
 
 def dz_ref(cohort, subj):
-    man = json.load(open(f"{B}/{cohort}/out/{subj}/manifest.json"))
+    p = f"{B}/{cohort}/out/{subj}/manifest.json"
+    man = json.load(open(p if os.path.exists(p) else p.replace("/out/", "/_excluded_v3/")))     # split-v3 QC moved 2
     ref = int(man["scatter"]["ref_plane"])
     u, amp, r0, n, _ = breathing_model(man)
     return np.abs(np.array([u[0] * amp * float(lujan_displacement(float((r0[ref] + k * DT / T_BREATH) % 1.0), 1.0, n=n))
@@ -166,7 +167,7 @@ def main():
         from latent import train as L
         from latent.strat_val import stratified_indices
         cfg, _ = read_run_config(os.path.join(L.ROOT, L.VGGT_CKPT))
-        strat = set(stratified_indices(L.make_ds(cfg, "val"), 6))
+        strat = set(stratified_indices(L.make_ds(cfg, "val", "training/splits/pooled_curated_v2.txt"), 6))   # the cells' val
         vc = {k: val_cell(paths[k]) for k in ("RN", "RC", "CN", "CC")}
         res["val"] = {name: val_paired(vc[x], vc[y], strat) for name, (x, y) in comps.items()}
     json.dump(res, open(a.out, "w"), indent=1)

@@ -13,7 +13,7 @@ D = {"R": "temp/owned1/iter_eval/R", "t_ft": "temp/owned1/iter_eval2/t_ft",
 
 
 def val(arm):
-    return {r["vi"]: r["m60"] for r in (json.load(open(p)) for p in sorted(glob.glob(f"{D[arm]}/val/*.json")))}
+    return {r["id"]: r["m60"] for r in (json.load(open(p)) for p in sorted(glob.glob(f"{D[arm]}/val/*.json")))}
 
 
 def test(arm):

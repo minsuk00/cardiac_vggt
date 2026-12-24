@@ -71,8 +71,14 @@ def test(a, pred, cfg, dev, trunk=None, phase="off"):
     allsub = subjects(a.root, cohort)
     assert a.max_targets or len(allsub) == N_SUBJ[cohort.split("_")[0]], (cohort, len(allsub))   # smoke: any root
     td = os.path.join(a.out, "tasks", f"{cohort}_p{k}")
+    # NIfTI names carry sidx = the position in --root's listing: resuming an --out made with another --root would
+    # overwrite other subjects' volumes
+    mine = {s: allsub.index(s) for s in allsub[k::a.nparts]}
+    for p in glob.glob(os.path.join(td, "test", "*.json")):
+        r = json.load(open(p))
+        assert mine.get(r["subject"]) == r["sidx"], f"{p}: sidx {r['sidx']} is from another --root; use a fresh --out"
     efd = os.path.join(td, "ef_in"); os.makedirs(efd, exist_ok=True)
-    NS = [int(x) for x in a.ns.split(",")]
+    NS =[int(x) for x in a.ns.split(",")]
     for subj in allsub[k::a.nparts]:
         sd = os.path.join(a.root, cohort, "out", subj)
         sidx = allsub.index(subj)
@@ -177,6 +183,28 @@ def manifest(a):
     print("manifest written", p, len(subs))
 
 
+def sweep(a):
+    """Arm P: LV curve (ml) of the q60 sweep -> <task>/<ef>/sweep.json {subject: [N_SWEEP] or None (LV never
+    segmented)}. Run before pack_ef.sh removes the loose segs; phase_compare.py reads it."""
+    sys.path.insert(0, os.path.join(L.ROOT, "evaluation", "src", "score"))
+    import ef_dice as E
+    cohort, k = task_of(a.task, a.nparts)
+    td = os.path.join(a.out, "tasks", f"{cohort}_p{k}")
+    seg, out = os.path.join(td, "ef_seg" + a.ef[2:]), {}
+    for p in sorted(glob.glob(os.path.join(td, "test", "*.json"))):
+        r = json.load(open(p))
+        n = r["n_sweep"]
+        if not n:
+            continue
+        miss = [q for q in range(n) if not os.path.exists(E.seg_path(seg, cohort, r["sidx"], "q60", q))]
+        assert not miss, f"{r['subject']}: {len(miss)} q60 segs missing in {seg}"
+        c, vox = E.curve(seg, cohort, r["sidx"], "q60", n)
+        out[r["subject"]] = None if c is None else (c * vox / 1000).tolist()
+    if out:
+        json.dump(out, open(os.path.join(td, a.ef, "sweep.json"), "w"))
+    print("q60 sweep curves", len(out))
+
+
 def ef_stats(rows, arm):
     ok = [r for r in rows if r["arms"].get(arm, {}).get("ef") is not None]
     g = np.array([r["arms"]["gt"]["ef"] for r in ok]); p = np.array([r["arms"][arm]["ef"] for r in ok])
@@ -239,7 +267,7 @@ def merge(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["test", "manifest", "merge"])
+    ap.add_argument("cmd", choices=["test", "manifest", "sweep", "merge"])
     ap.add_argument("--ckpt", default="")
     ap.add_argument("--out", required=True)
     ap.add_argument("--root", default=DEF_ROOT)
@@ -247,15 +275,20 @@ def main():
     ap.add_argument("--ns", default="1,6,12,24,60")
     ap.add_argument("--max-targets", type=int, default=0, help="SMOKE only: first n targets (0 = all 60)")
     ap.add_argument("--ef", choices=("ef_cinema_acdc", "ef"), default="ef_cinema_acdc",
-                    help="merge: per-task EF dir (ef = Task114, ef_cinema_acdc = CineMA)")
+                    help="sweep / merge: per-task EF dir (ef = Task114, ef_cinema_acdc = CineMA)")
     a = ap.parse_args()
     if a.cmd != "test":
-        return manifest(a) if a.cmd == "manifest" else merge(a)
+        return {"manifest": manifest, "sweep": sweep, "merge": merge}[a.cmd](a)
+    mj = os.path.join(a.out, "model.json")
+    if os.path.exists(mj):
+        old = json.load(open(mj))["ckpt"]
+        assert os.path.realpath(old) == os.path.realpath(a.ckpt), f"{a.out} holds results of {old}; use a fresh --out"
     dev = torch.device("cuda:0")
     pred, cfg, kind, trunk, _ = load_model(a.ckpt, dev)
     phase = json.load(open(os.path.join(os.path.dirname(a.ckpt), "args.json"))).get("phase", "off")
     os.makedirs(a.out, exist_ok=True)
-    json.dump({"ckpt": a.ckpt, "kind": kind, "ns": a.ns, "phase": phase}, open(os.path.join(a.out, "model.json"), "w"))
+    json.dump({"ckpt": a.ckpt, "kind": kind, "ns": a.ns, "phase": phase}, open(f"{mj}.{a.task}.tmp", "w"))
+    os.replace(f"{mj}.{a.task}.tmp", mj)                          # atomic: the other array tasks read it above
     test(a, pred, cfg, dev, trunk, phase)
 
 

@@ -154,7 +154,7 @@ def forward(a):
     # ---- test: af60/hrv60 x targets 0,15,30,45
     sdirs = sorted(d for d in glob.glob(os.path.join(ROOT, "scratch", "interp", "eval60", "*_*60", "out", "*"))
                    if os.path.exists(f"{d}/manifest.json"))
-    assert len(sdirs) == 40, len(sdirs)
+    assert len(sdirs) == 36, len(sdirs)          # as latent/eval_vote.py
     for si, sd in enumerate(sdirs):
         p = os.path.join(fd_, f"test_{si:03d}.pt")
         if os.path.exists(p):

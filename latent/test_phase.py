@@ -146,6 +146,8 @@ def test_table_covers_val(setup):
     S, dev, vds, sub, *_ = setup
     names = [sub[i]["seq_name"] for i in range(len(vds.subjects))]
     assert all(PL.rel_path(n) in PL.load_table() for n in names), [n for n in names if PL.rel_path(n) not in PL.load_table()][:3]
+    cin = PL.load_table(S.os.path.join(S.L.ROOT, "latent/phase_lv_curves_cinema.json"))      # --phase's default
+    assert all(PL.rel_path(n) in cin for n in names)
 
 
 def test_int_target(setup):

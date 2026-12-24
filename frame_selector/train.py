@@ -25,13 +25,14 @@ from inference.load_run import load_model_from_run, mri_dataset_kwargs
 from training.data.datasets.mri_dataset import MRIDataset
 
 
-def make_ds(cfg, split):
+def make_ds(cfg, split, split_file=""):
+    """split_file '' = the live split (default.yaml's)."""
     kw = dict(mri_dataset_kwargs(cfg, "train"))
     for k in ("_target_", "split", "ef_val_sweep"):
         kw.pop(k, None)
     kw["defer_input_images"] = True
-    # The live split, not the VGGT ckpt's own (v2): cohort = split v3 for every new run (docs/147 §15).
-    kw["split_file"] = OmegaConf.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    # The live split, not the VGGT ckpt's own (v2), unless the caller names one (docs/147 §15).
+    kw["split_file"] = split_file or OmegaConf.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                                    "training", "config", "default.yaml")).split_file
     common = OmegaConf.create({"img_size": 518, "patch_size": 14, "rescale": True,
                                "rescale_aug": False, "landscape_check": False,
@@ -118,7 +119,7 @@ def main():
                     help="weight of the heart-ROI attention loss -log(attention mass on heart tokens); "
                          "training only. 0 = plain B, 1.0 = B+ (the best run, docs/130)")
     ap.add_argument("--val-every", type=int, default=1000)
-    ap.add_argument("--n-val", type=int, default=84)   # = split v3 val size (v2: 90); more would repeat subjects
+    ap.add_argument("--n-val", type=int, default=75)   # = split v5 val size (v2: 90, v3: 84); more would repeat subjects
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)

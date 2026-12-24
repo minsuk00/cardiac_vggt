@@ -30,7 +30,7 @@ def d(arm):
 
 
 def val(arm):
-    return {r["vi"]: r["m60"] for r in (json.load(open(p)) for p in sorted(glob.glob(f"{d(arm)}/val/*.json")))}
+    return {r["id"]: r["m60"] for r in (json.load(open(p)) for p in sorted(glob.glob(f"{d(arm)}/val/*.json")))}
 
 
 def test(arm):

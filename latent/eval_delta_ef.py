@@ -97,7 +97,7 @@ def main():
     ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshard", type=int, default=1)
     ap.add_argument("--max-targets", type=int, default=0)
     a = ap.parse_args()
-    EV.NS = (60,)
+    EV.NS, a.ref_clean = (60,), False                                # EV.test reads a.ref_clean
     if a.cmd == "finalize":
         return EV.finalize(a)
     EV.rv.load_bundle, EV.TT.inputs_from_batch = _rec_bundle, _rec_inputs

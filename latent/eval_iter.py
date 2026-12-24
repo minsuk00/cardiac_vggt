@@ -87,7 +87,7 @@ def main():
     ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshard", type=int, default=1)
     ap.add_argument("--max-targets", type=int, default=0, help="SMOKE only: first n targets (0 = all 60)")
     a = ap.parse_args()
-    EV.NS = (60,)
+    EV.NS, a.ref_clean = (60,), False                                # EV.test / EV.val read a.ref_clean
     if a.cmd == "finalize":
         return EV.finalize(a)
     dev = torch.device("cuda:0")

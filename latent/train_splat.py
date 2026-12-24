@@ -26,7 +26,6 @@ Resumes from <out>/last.pt (requeue-safe, SIGUSR1 -> save + exit).
     python -m latent.train_splat --out temp/owned1/vote/<arm> [--steps 30000] [arm flags]
 """
 import argparse
-import copy
 import json
 import os
 import random
@@ -45,7 +44,7 @@ import latent.phase_label as PL
 from latent.splat_v0 import GRID, SplatTrunk, VoteHead, run_vote
 from latent.strat_val import stratified_indices
 from latent.train_trunk_g import CKPT_224
-from inference.load_run import read_run_config
+from inference.load_run import mri_dataset_kwargs, read_run_config
 from vggt.utils.splat import sample_volume
 
 MM = torch.tensor(L.rv.MM_PER_NORM)                                              # normalised -> mm (x, y, z)
@@ -56,17 +55,11 @@ ARM_KEYS = ("steps", "lr", "lr_frame", "lr_head", "k_range", "sample", "conf", "
             "phase_table", "train_split", "val_split", "warm", "conf_sup", "lr_c")
 
 
-def with_split(cfg, path):
-    """cfg with its split_file replaced (make_ds reads data.train's kwargs for every split); '' = cfg unchanged."""
-    if not path:
-        return cfg
+def split_ds(cfg, split, path):
+    """make_ds on split file `path`; '' = the 518 run's own (pooled_curated_v2.txt), NOT make_ds's live default."""
+    path = path or mri_dataset_kwargs(cfg, "train")["split_file"]
     assert os.path.exists(path), path
-    cfg = copy.deepcopy(cfg)
-    node = cfg["data"]["train"]                                # the 518 run's old layout: dataset.dataset_configs[0]
-    node = node["dataset"]["dataset_configs"][0] if "dataset" in node else node
-    assert "split_file" in node, list(node)
-    node["split_file"] = path
-    return cfg
+    return L.make_ds(cfg, split, path)
 
 
 class CBoost(nn.Module):
@@ -381,6 +374,7 @@ def main(argv=None):
     ap.add_argument("--keep-every", type=int, default=0, help="also save weights as step<k>.pt every k steps (0 = off)")
     a = ap.parse_args(argv)
     assert a.target == "frame" or a.phase != "off", "--target int needs --phase (R's anchored frame is the target)"
+    assert a.target == "frame" or not a.conf_sup, "--conf-sup scores frames against the sampled target, not --target int's"
     if a.phase_table is None and a.eval_only not in ("", "init"):      # the table the ckpt was trained on
         a.phase_table = json.load(open(os.path.join(os.path.dirname(a.eval_only), "args.json"))).get("phase_table", "")
     if a.phase_table is None:
@@ -396,7 +390,7 @@ def main(argv=None):
     trunk, head, cfg = build(dev, a.conf, a.rigid, a.window, a.render, not a.no_delta, a.img, a.init, a.splat_res,
                              a.phase)
     resp_cfg = dict(cfg["data"]["augmentation"]["respiratory"])
-    vds = L.make_ds(with_split(cfg, a.val_split), "val")
+    vds = split_ds(cfg, "val", a.val_split)
     vsub = L.Subjects(vds, len(vds.subjects), seeded=True)
     val_items = [(i, vsub[i]) for i in stratified_indices(vds, a.n_per_source)]
     if a.eval_only:
@@ -454,7 +448,7 @@ def main(argv=None):
         val_items = val_items[:1]
         it = iter(lambda: val_items[0][1], None)
     else:
-        tds = L.make_ds(with_split(cfg, a.train_split), "train")
+        tds = split_ds(cfg, "train", a.train_split)
         loader = torch.utils.data.DataLoader(L.Subjects(tds, a.steps), batch_size=None,
                                              num_workers=a.workers, collate_fn=lambda x: x,
                                              worker_init_fn=lambda w: random.seed(1000 + w + 7919 * start + a.seed),
